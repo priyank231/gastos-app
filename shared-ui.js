@@ -3,6 +3,7 @@ import { MONTHS, eur, localISO, parseAmount, uid } from './core.js';
 import { SHARED_CATS, defaultShared, createGroup, partnerOf, nameOf, balance, periodRange, periodEntries, periodStats,
   makeExport, validateExport, applyImport, validateShared, sharedCSV, knownPlaces, normEntry, mergeEntries } from './shared.js';
 import * as sync from './sync.js';
+import * as quota from './quota.js';
 import * as acct from './account-ui.js';
 import * as account from './account.js';
 import { $, esc, dec, toast, banner, deliver, copyText, h2, icon, avatar, APP_VERSION, autoReadOn, setAutoRead,
@@ -44,7 +45,7 @@ let pushed = (() => { try { return JSON.parse(localStorage.getItem(PUSHED_KEY)) 
 const savePushed = () => { try { localStorage.setItem(PUSHED_KEY, JSON.stringify(pushed)); } catch { /* opcional */ } };
 let syncGroup = '', synced = false, stopSync = null, syncStatus = 'off', pushTimer = 0, pushing = false, dirty = false, membersPushed = '';
 const STATUS = { off: 'Sin sincronizar', connecting: 'Conectando…', ok: 'Sincronizado ✓', cache: 'Sin conexión: se enviará al volver',
-  error: 'No se pudo conectar. Se reintentará solo.' };
+  error: 'No se pudo conectar. Se reintentará solo.', paused: 'Sincronización en pausa hasta mañana (límite diario gratuito). Tus datos siguen guardados en este móvil.' };
 let lastOk = 0;
 try { lastOk = Number(localStorage.getItem('gastos.sync.last')) || 0; } catch { /* opcional */ }
 const syncLabel = () => STATUS[syncStatus] + (syncStatus === 'ok' && lastOk ? ` · ${new Date(lastOk).toLocaleString('es-ES', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}` : '');
@@ -74,11 +75,12 @@ async function flushPush() {
     if (mem !== membersPushed) { await sync.pushMembers(gid, S.members); membersPushed = mem; }
     if (todo.length) { const ok = new Set(await sync.pushEntries(gid, todo)); for (const [id, u] of sent) if (ok.has(id)) pushed[id] = u; savePushed(); }
     if (syncStatus !== 'cache') setSyncStatus('ok');
-  } catch { setSyncStatus('error'); }
+  } catch (err) { setSyncStatus(quota.statusFor(err)); }
   finally { pushing = false; if (dirty) schedulePush(); }
 }
 
 function onRemoteEntries(rows) {
+  if (quota.blocked()) { stopSync?.(); stopSync = null; setSyncStatus('paused'); return; }      // cuota diaria: se deja de escuchar hasta mañana
   const first = !synced;
   synced = true;
   const incoming = rows.map((r) => normEntry(r, S.members.map((m) => m.id))).filter(Boolean);
@@ -119,7 +121,7 @@ export async function ensureSync() {
       onStatus: (s) => { if (syncGroup === gid) setSyncStatus(s); } });
     if (syncGroup !== gid) { stop(); return; }
     stopSync = stop;
-  } catch { if (syncGroup === gid) setSyncStatus('error'); }
+  } catch (err) { if (syncGroup === gid) setSyncStatus(quota.statusFor(err)); }
 }
 let pendingInvite = '';                                // correo de la pareja al crear un grupo protegido
 export const kickSync = () => retrySync();

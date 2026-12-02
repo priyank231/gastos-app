@@ -3,6 +3,7 @@
 import { $, esc, toast, confirmSheet } from './ui.js';
 import * as acc from './account.js';
 import * as cloud from './cloud.js';
+import * as quota from './quota.js';
 
 const K = { profile: 'gastos.profile', owner: 'gastos.owner', localAt: 'gastos.local.at', syncAt: 'gastos.cloud.sync', last: 'gastos.cloud.last' };
 const get = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
@@ -15,8 +16,9 @@ let profile = readProfile();           // { uid, name, email } | { local: true, 
 let user = null;                       // usuario de Firebase (null si no hay sesión o aún no se ha restaurado)
 let ctx = { render() {}, getData: () => ({}), setData() {}, hasData: () => false, wipe() {}, onSignedIn() {}, snapshot: async () => {}, merge() {} };
 let mode = 'signup';
+let lastJson = '';
 let status = 'off', unwatch = null, upTimer = 0, uploading = false, lastUploadAt = 0, busyDownload = false;
-const STATUS = { off: 'Sin conexión con la nube', connecting: 'Conectando…', ok: 'Guardado en la nube ✓', error: 'No se pudo conectar. Se reintentará solo.' };
+const STATUS = { off: 'Sin conexión con la nube', connecting: 'Conectando…', ok: 'Guardado en la nube ✓', error: 'No se pudo conectar. Se reintentará solo.', paused: 'Sincronización en pausa hasta mañana (límite diario gratuito). Tus datos siguen guardados en este móvil.' };
 
 export const locked = () => !profile;
 export const getProfile = () => profile;
@@ -142,7 +144,8 @@ export function accountCard() {
   return `<section class="card set"><h2>Cuenta</h2>
     <div class="acct"><b>${esc(profile.name)}</b><small>${esc(profile.email)}</small></div>
     <div class="small" id="acStatus" role="status" style="margin-top:8px">${esc(statusLabel())}</div>
-    <p class="small mut" style="margin:6px 0 0">Tus datos se guardan en este móvil y en la nube: se actualizan solos al cambiar algo y cada 2 minutos.</p>
+    <p class="small mut" style="margin:6px 0 0">Tus datos se guardan en este móvil y en la nube: se actualizan solos al cambiar algo y cada 3 minutos.</p>
+    <p class="small mut" style="margin:6px 0 0">Uso de la nube hoy en este móvil: ${quota.usage().r} lecturas · ${quota.usage().w} escrituras. Límite gratuito del proyecto: 50.000 y 20.000 al día; si se acercara, la sincronización se pausa sola hasta mañana y tus datos siguen a salvo en el móvil.</p>
     ${unverified ? `<p class="small warnmsg" style="margin:10px 0 0">Falta verificar tu correo (lo necesitas para aceptar invitaciones). Revisa tu bandeja y la carpeta de spam.</p>
       <div class="row"><button class="btn" id="acResend">Reenviar correo</button><button class="btn" id="acCheck">Ya lo verifiqué</button></div>` : ''}
     <div class="row"><button class="btn primary" id="acSync">Subir mis datos ahora</button></div>
@@ -174,7 +177,7 @@ async function uploadMine() {
     const meta = await cloud.getMeta(user.uid);
     toast(meta ? `Subido a la nube: ${summary(ctx.getData())}` : 'No se pudo comprobar la subida', null, null, 9000);
   } catch (err) {
-    setStatus('error');
+    setStatus(quota.statusFor(err));
     toast(err?.code === 'permission-denied' ? 'La nube rechazó la subida: faltan publicar las reglas de Firestore.' : 'No se pudo subir (¿hay conexión?)', null, null, 9000);
   } finally { if (b) b.disabled = false; }
 }
@@ -215,7 +218,7 @@ export function touch() {                // lo llama la app tras cada guardado l
   put(K.localAt, Date.now());
   if (!hasAccount() || !user) return;
   clearTimeout(upTimer);
-  upTimer = setTimeout(() => upload().catch(() => setStatus('error')), 2500);
+  upTimer = setTimeout(() => upload().catch((e) => setStatus(quota.statusFor(e))), 4000);
 }
 
 async function upload() {
@@ -230,10 +233,13 @@ async function upload() {
       await ctx.snapshot('Antes de combinar con la nube');
       ctx.merge(cloudData);                                   // en conflicto gana lo de este móvil
       at = Date.now(); put(K.localAt, at);
+      cloud.forgetParts();
       toast('Se combinaron tus datos con los cambios de otro móvil.', null, null, 6000);
     }
     lastUploadAt = at;
-    await cloud.upload(user.uid, JSON.stringify(ctx.getData()), at);
+    const json = JSON.stringify(ctx.getData());
+    if (json !== lastJson) await cloud.upload(user.uid, json, at);      // si no cambió nada, no se gasta ni una escritura
+    lastJson = json;
     put(K.syncAt, at);
     setStatus('ok');
   } finally { uploading = false; }
@@ -246,6 +252,8 @@ async function download(meta) {
     const json = await cloud.download(user.uid, meta.n);
     if (ctx.hasData()) await ctx.snapshot('Antes de bajar cambios de la nube');
     ctx.setData(JSON.parse(json));
+    cloud.forgetParts();
+    lastJson = JSON.stringify(ctx.getData());
     put(K.syncAt, meta.updated); put(K.localAt, meta.updated);
     setStatus('ok');
   } finally { busyDownload = false; }
@@ -270,12 +278,12 @@ async function startCloud() {
     stopWatch();
     unwatch = await cloud.watch(user.uid, (m) => {
       if (!m || busyDownload || uploading || m.updated === lastUploadAt) return;
-      if (m.updated > num(K.syncAt) && num(K.localAt) <= num(K.syncAt)) download(m).catch(() => setStatus('error'));
-    }, () => setStatus('error'));
-  } catch { setStatus('error'); }
+      if (m.updated > num(K.syncAt) && num(K.localAt) <= num(K.syncAt)) download(m).catch((e) => setStatus(quota.statusFor(e)));
+    }, (e) => setStatus(quota.statusFor(e)));
+  } catch (e) { setStatus(quota.statusFor(e)); }
 }
 
-// Cada 2 minutos (con la app abierta) se comprueba la nube: sube lo pendiente y baja lo que haya cambiado en otro móvil.
+// Cada 3 minutos (con la app abierta) se comprueba la nube: sube lo pendiente y baja lo que haya cambiado en otro móvil.
 async function tick() {
   if (!user || !hasAccount() || document.hidden || navigator.onLine === false || uploading || busyDownload) return;
   try {
@@ -284,9 +292,9 @@ async function tick() {
     if (num(K.localAt) > syncAt) await upload();
     else if (meta && meta.updated > syncAt) await download(meta);
     else setStatus('ok');
-  } catch { setStatus('error'); }
+  } catch (e) { setStatus(quota.statusFor(e)); }
 }
-setInterval(tick, 120000);
+setInterval(tick, 180000);
 const retry = () => { if (user && hasAccount()) { if (status === 'ok') tick(); else startCloud(); } };
 window.addEventListener('online', retry);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') retry(); });

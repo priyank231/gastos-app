@@ -31,7 +31,11 @@ export function getFirestoreKit() {
   fsP ||= (async () => {
     const [app, kit, lib] = await Promise.all([getApp(), getAuthKit(), import(`${SDK}firebase-firestore.js`)]);
     await kit.auth.authStateReady?.();
-    return { lib, db: lib.getFirestore(app) };
+    let db;
+    try {          // copia local en el móvil: al abrir solo se descargan los cambios (ahorra lecturas) y las escrituras sin conexión no se pierden
+      db = lib.initializeFirestore(app, { localCache: lib.persistentLocalCache({ tabManager: lib.persistentMultipleTabManager() }) });
+    } catch { db = lib.getFirestore(app); }
+    return { lib, db };
   })();
   return fsP;
 }

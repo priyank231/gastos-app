@@ -4,6 +4,7 @@
 //  - Grupo antiguo (sin `uids`): se accede solo con su código, como en la versión 13.
 // La app sigue funcionando sin conexión: los datos viven en el móvil y esto solo los iguala.
 import { getFirestoreKit, getAuthKit } from './fb.js';
+import { guard, addRead, addWrite, statusFor } from './quota.js';
 
 let lib = null, db = null;
 async function load() {
@@ -20,6 +21,7 @@ const mail = (e) => String(e || '').trim().toLowerCase();
 /** Datos del grupo (para unirse con un código). null si no existe. Falla (permission-denied) si el grupo es protegido y no eres miembro. */
 export async function fetchGroup(groupId) {
   if (!okId(groupId)) return null;
+  guard(); addRead(1);
   const { doc, getDoc } = await load();
   const snap = await getDoc(doc(db, 'groups', groupId));
   return snap.exists() ? snap.data() : null;
@@ -36,28 +38,33 @@ export async function isProtected(groupId) {
  */
 export async function ensureGroup(groupId, members, creator, extra = {}) {
   if (!okId(groupId)) return;
+  guard(); addRead(1);
   const { doc, getDoc, setDoc } = await load();
   const ref = doc(db, 'groups', groupId);
   if ((await getDoc(ref)).exists()) return;
   const data = { members, creator };
   const uid = extra.protect ? (await getAuthKit()).auth.currentUser?.uid : '';
   if (uid) { data.uids = [uid]; data.invited = extra.invited ? [mail(extra.invited)] : []; }
+  addWrite(1);
   await setDoc(ref, clean(data));
 }
 
 export async function pushMembers(groupId, members) {
+  guard(); addWrite(1);
   const { doc, setDoc } = await load();
   await setDoc(doc(db, 'groups', groupId), clean({ members }), { merge: true });
 }
 
 /** Protege el grupo (si era antiguo) y/o invita a un correo. Solo vale para el creador del grupo o sus miembros. */
 export async function inviteByEmail(groupId, uid, email) {
+  guard(); addWrite(1);
   const { doc, updateDoc, arrayUnion } = await load();
   await updateDoc(doc(db, 'groups', groupId), { uids: arrayUnion(uid), invited: arrayUnion(mail(email)) });
 }
 
 /** Invitaciones pendientes para este correo (grupos protegidos que lo tienen en `invited`). Exige correo verificado. */
 export async function fetchInvites(email) {
+  guard(); addRead(2);
   const { collection, query, where, getDocs } = await load();
   const snap = await getDocs(query(collection(db, 'groups'), where('invited', 'array-contains', mail(email))));
   return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
@@ -65,6 +72,7 @@ export async function fetchInvites(email) {
 
 /** Acepta una invitación: tu cuenta entra en `uids` y tu correo sale de `invited`. */
 export async function acceptInvite(groupId, uid, email) {
+  guard(); addWrite(1);
   const { doc, updateDoc, arrayUnion, arrayRemove } = await load();
   await updateDoc(doc(db, 'groups', groupId), { uids: arrayUnion(uid), invited: arrayRemove(mail(email)) });
 }
@@ -77,6 +85,7 @@ export async function acceptInvite(groupId, uid, email) {
 export async function pushEntries(groupId, entries) {
   const { doc, setDoc } = await load();
   const list = entries.filter((e) => okId(e.id));
+  guard(); addWrite(list.length);
   const done = [];
   let fatal = null;
   await Promise.all(list.map((e) => setDoc(doc(db, 'groups', groupId, 'entries', e.id), clean(e))
@@ -91,15 +100,18 @@ export async function pushEntries(groupId, entries) {
  * Devuelve una función para parar.
  */
 export async function listen(groupId, { onEntries, onMembers, onStatus }) {
+  guard();
   const { doc, collection, onSnapshot } = await load();
   const stopE = onSnapshot(collection(db, 'groups', groupId, 'entries'), (snap) => {
     const rows = snap.docChanges().filter((c) => c.type !== 'removed').map((c) => c.doc.data());
+    addRead(Math.max(1, rows.length));
     onStatus(snap.metadata.fromCache && !snap.metadata.hasPendingWrites ? 'cache' : 'ok');
     onEntries(rows);                         // también vacío: avisa de que ya llegó el primer estado de la nube
-  }, () => onStatus('error'));
+  }, (err) => onStatus(statusFor(err)));
   const stopG = onSnapshot(doc(db, 'groups', groupId), (snap) => {
+    addRead(1);
     const m = snap.exists() ? snap.data().members : null;
     if (Array.isArray(m)) onMembers(m);
-  }, () => onStatus('error'));
+  }, (err) => onStatus(statusFor(err)));
   return () => { stopE(); stopG(); };
 }

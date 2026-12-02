@@ -82,6 +82,7 @@ function updateLed() {
   if (sts.length) {
     if (!online) { cls = 'red'; txt = 'Sin conexión'; }
     else if (sts.includes('error')) { cls = 'red'; txt = 'Error de sync'; }
+    else if (sts.includes('paused')) { cls = 'amber'; txt = 'Sync en pausa'; }
     else if (sts.every((x) => x === 'ok')) { cls = 'green'; txt = 'En línea'; }
     else { cls = 'amber'; txt = 'Sincronizando'; }
   }
@@ -89,7 +90,7 @@ function updateLed() {
   el.querySelector('.led-txt').textContent = txt;
   const dl = $('#drLed');
   if (dl) { dl.className = `led-pill ${cls}`; dl.querySelector('.led-txt').textContent = { green: 'En línea · todo guardado', amber: 'Sincronizando…', red: 'Sin conexión o error', grey: 'Solo en este móvil' }[cls]; }
-  el.title = { green: 'Todo guardado en la nube', amber: 'Sincronizando con la nube…', red: 'Sin conexión o error: se enviará al volver', grey: 'Los datos están solo en este móvil' }[cls];
+  el.title = { green: 'Todo guardado en la nube', amber: 'Sincronizando con la nube… (o en pausa hoy por el límite diario)', red: 'Sin conexión o error: se enviará al volver', grey: 'Los datos están solo en este móvil' }[cls];
 }
 window.addEventListener('gastos:status', updateLed);
 window.addEventListener('online', updateLed);
