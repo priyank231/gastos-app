@@ -337,3 +337,12 @@ details.adv[open]>summary{margin-bottom:10px}
 @keyframes rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
 #view.enter>*{animation:rise .4s cubic-bezier(.2,.8,.2,1) both}
 #view.enter>*:nth-child(2){animation-delay:.04s}#view.enter>*:nth-child(3){animation-delay:.08s}#view.enter>*:nth-child(4){animation-delay:.12s}#view.enter>*:nth-child(n+5){animation-delay:.16s}
+
+/* ===== Selector de modo (v19) ===== */
+.modebar{gap:8px}
+.modeseg{flex:1;margin:0;min-width:0}
+.modeseg button{position:relative;font-size:14px;min-height:34px}
+.newdot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#ff9f0a;margin-left:6px;vertical-align:1px;box-shadow:0 0 0 2px rgba(255,159,10,.3);animation:blink 1.4s ease-in-out infinite}
+.tbtn{width:36px;height:36px;flex:none;background:var(--soft);color:var(--ink)}
+.tbtn .ic{width:18px;height:18px}
+@media (max-width:430px){.led-txt{display:none}.led-pill{padding:9px}}

@@ -91,6 +91,7 @@ function onRemoteEntries(rows) {
     S = { ...S, entries: m.entries };
     try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { /* opcional */ }
     rerender();
+    if (!first) window.dispatchEvent(new Event('gastos:news'));       // cambio nuevo de tu pareja: punto en "Compartido"
   }
   if (first) flushPush(); else schedulePush();       // por si lo local es más nuevo
 }
@@ -237,7 +238,7 @@ function ajustesView() {
       <label class="check"><input type="checkbox" id="aAuto" ${autoReadOn() ? 'checked' : ''}> Leer automáticamente al añadir la foto</label></section>
     <section class="card set">${h2('Zona de riesgo', 'Borra los gastos compartidos de ESTE móvil (no los de tu pareja). Exporta antes si quieres conservarlos.')}
       <button class="btn danger" id="aLeave" style="width:100%">Salir del grupo y borrar</button></section>
-    <p class="ver">Versión ${APP_VERSION}</p>`;
+    <p class="ver">Versión ${APP_VERSION} · <button class="link upd" type="button">Actualizar app</button></p>`;
 }
 
 export function view(tab) {

@@ -61,7 +61,11 @@ const monthLabel = (y, m) => `${MONTHS[m - 1].slice(0, 3)} ${y}`;
 const inCurrentMonth = () => cur.y === t0.getFullYear() && cur.m === t0.getMonth() + 1;
 
 // ---------- vistas ----------
-let appMode = 'choose';              // choose | ind | shared (se pregunta en cada apertura)
+// Último modo usado (la pantalla de inicio solo sale la primera vez). El selector de arriba cambia de modo con un toque.
+let appMode = (() => { try { const m = localStorage.getItem('gastos.mode'); return m === 'ind' || m === 'shared' ? m : 'choose'; } catch { return 'choose'; } })();
+const tabByMode = { ind: 'mes', shared: 'mes' };      // cada modo recuerda su pestaña
+function setNews(v) { const d = $('#newDot'); if (d) d.hidden = !v; }
+window.addEventListener('gastos:news', () => { if (appMode !== 'shared') setNews(true); });
 
 /** LED de estado junto al modo: verde en línea y sincronizado, ámbar sincronizando, rojo sin conexión o error, gris solo local. */
 function updateLed() {
@@ -95,7 +99,8 @@ function render() {
   for (const sel of ['.top', '.modebar', 'main', '.tabs']) document.querySelector(sel).hidden = choosing;
   if (choosing) { $('#fab').hidden = true; return; }
   const sh = appMode === 'shared';
-  $('#modeName').textContent = sh ? 'Modo compartido' : 'Modo individual';
+  document.querySelectorAll('.modeseg [data-appmode]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.appmode === appMode)));
+  if (sh) setNews(false);
   $('#monthTitle').textContent = sh ? shared.title() : `${MONTHS[cur.m - 1]} ${cur.y}`;
   const labels = sh ? shared.tabLabels() : { mes: 'Resumen', hist: 'Historial', ajustes: 'Ajustes' };
   document.querySelectorAll('.tabs button').forEach((b) => {
@@ -263,7 +268,7 @@ function viewAjustes() {
     <label>Importar movimientos desde CSV<input type="file" id="sCsvIn" accept=".csv,text/csv,text/plain"></label></section>
   <section class="card set"><h2>Zona de riesgo</h2>
     <button class="btn danger" id="sWipe" style="width:100%">Borrar todos los datos</button></section>
-  <p class="ver">Versión ${APP_VERSION}</p>`;
+  <p class="ver">Versión ${APP_VERSION} · <button class="link upd" type="button">Actualizar app</button></p>`;
 }
 
 function bindAjustes() {
@@ -738,9 +743,17 @@ $('#next').onclick = () => shift(1);
 // Delegado en document: funciona aunque se re-dibuje la pantalla
 document.addEventListener('click', (e) => {
   const pick = e.target.closest('[data-appmode]');
-  if (pick) { appMode = pick.dataset.appmode; tab = 'mes'; render(); return; }
-  if (e.target.closest('#modeSwitch')) { appMode = 'choose'; render(); return; }
-  if (e.target.closest('#updateApp')) updateApp();
+  if (pick) {
+    const next = pick.dataset.appmode;
+    if (next === appMode) return;
+    if (appMode === 'ind' || appMode === 'shared') tabByMode[appMode] = tab;
+    appMode = next;
+    tab = tabByMode[next] || 'mes';
+    try { localStorage.setItem('gastos.mode', next); } catch { /* opcional */ }
+    render(); enterView();
+    return;
+  }
+  if (e.target.closest('#updateApp, .upd')) updateApp();
 });
 shared.init({ render });
 acct.init({
