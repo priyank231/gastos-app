@@ -295,13 +295,6 @@ details.adv[open]>summary{margin-bottom:10px}
 @keyframes pulse{50%{box-shadow:0 0 0 5px rgba(52,199,89,.12),0 0 12px #34c759}}
 @keyframes blink{50%{opacity:.35}}
 
-.heroc{background:linear-gradient(135deg,#0a84ff 0%,#5e5ce6 100%);color:#fff}
-.heroc .lbl,.heroc .kpi span{color:rgba(255,255,255,.78)}
-.heroc .big,.heroc .kpi b{color:#fff}
-.heroc .ring-bg{stroke:rgba(255,255,255,.28)}
-.heroc .ring-fg{stroke:#fff}.heroc .ring-fg.warn{stroke:#ffd60a}.heroc .ring-fg.bad{stroke:#ff9f9a}
-.heroc .ring-t{fill:#fff}
-.heroc .state,.heroc .state.ok,.heroc .state.warn,.heroc .state.bad{color:#fff;background:rgba(255,255,255,.2);padding:3px 11px;border-radius:99px}
 
 .saldo{text-align:center}
 .saldo .duo{display:flex;align-items:center;justify-content:center;margin-bottom:10px}
@@ -425,3 +418,59 @@ dialog.help .led-pill{padding:8px;flex:none;cursor:default}
 .swipe-bg{cursor:pointer;touch-action:manipulation}
 .swipe{touch-action:pan-y;-webkit-user-select:none;user-select:none}
 .swipe .item{-webkit-touch-callout:none}
+
+/* ===== v26: tipografía compacta y sin solapes (iPhone) ===== */
+body{font-size:15px;letter-spacing:0}
+.card{padding:14px;margin:12px 0}
+.card h2{font-size:11.5px;margin-bottom:10px}
+.big{font-size:clamp(22px,7vw,28px);line-height:1.15;overflow-wrap:anywhere}
+.hero{flex-wrap:wrap;gap:12px 14px}
+.hero .txt{flex:1 1 150px;min-width:0}
+.hero .lbl{font-size:11px}
+.ring{width:92px;height:92px}
+.ring-t{font-size:17px}
+.state{font-size:12px;line-height:1.3}
+.kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.kpi{min-width:0}
+.kpi span{font-size:11.5px;line-height:1.25}
+.kpi b{font-size:16px;overflow-wrap:anywhere}
+.tiles .kpi{padding:10px}
+.item{padding:10px 12px;gap:10px}
+.item>span:first-child{flex:1 1 auto;min-width:0}
+.item>span:first-child>span:last-child{min-width:0}
+.item .t{font-size:15px}
+.item small{font-size:12px;line-height:1.3;overflow-wrap:anywhere}
+.item b{font-size:15px;flex:none}
+.item.big small{white-space:normal}
+.avatar{width:34px;height:34px;font-size:13px}
+.duo .avatar{width:48px;height:48px}
+.cat .head{font-size:15px}
+.cat .head .num{white-space:nowrap}
+.legend{font-size:12px;gap:6px 12px}
+.top h1{font-size:16px}
+.modebar{gap:6px}
+.modeseg button{font-size:13px;padding:0 6px}
+.mbtn{width:34px;height:34px}
+.led-pill{padding:8px}
+.led-txt{display:none}
+.drawer .led-txt{display:inline}
+#modes button{font-size:12.5px;padding:0 4px;white-space:nowrap;min-height:34px}
+.tabs button{font-size:10px}
+.dr-item{font-size:15px;min-height:46px}
+dialog h2{font-size:18px}
+label,legend{font-size:12.5px}
+.btn{min-height:46px;font-size:15px}
+.hint{font-size:12px}
+.day{font-size:11.5px}
+.day b{font-size:13px}
+.mrow{font-size:14px}
+.fold-body{margin-left:44px}
+.item.big>b{font-size:15px}
+.bigsum{font-size:14px}
+.chips button,.chip{font-size:14px;min-height:40px;padding:4px 13px}
+#fAmount,#sAmount,#pAmount{font-size:24px;min-height:52px}
+.chooser h1{font-size:26px}
+.mode-card b{font-size:17px}
+.toast{font-size:13px}
+@media (max-width:360px){body{font-size:14px}.big{font-size:22px}.ring{width:80px;height:80px}}
+@media (min-width:480px){.led-txt{display:inline}}
