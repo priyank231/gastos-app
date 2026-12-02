@@ -375,3 +375,38 @@ body.drawer-open{overflow:hidden}
 @keyframes slideL{from{opacity:0;transform:translateX(-34px)}to{opacity:1;transform:none}}
 #view.enter.from-right>*{animation-name:slideR}
 #view.enter.from-left>*{animation-name:slideL}
+
+/* ===== v21: Resumen multicolor, ayuda, credito ===== */
+.hero-card{background:var(--card)}
+.ring-bg{stroke:var(--soft)}
+.ring .seg{fill:none;stroke-width:9;stroke-linecap:butt}
+.ring-t{font:700 19px var(--font);fill:var(--ink)}
+.legend{display:flex;flex-wrap:wrap;gap:8px 14px;margin:14px 0 0;font-size:13px;color:var(--mut)}
+.legend .lg{display:inline-flex;align-items:center;gap:6px}
+.legend .lg i{width:10px;height:10px;border-radius:50%;flex:none}
+.legend .lg b{color:var(--ink);font-weight:600}
+.tiles{gap:10px}
+.tiles .kpi{padding:12px;border-radius:12px;background:hsl(var(--th) 85% 94%)}
+.tiles .kpi span{color:hsl(var(--th) 40% 32%)}
+.tiles .kpi b{color:hsl(var(--th) 45% 22%)}
+:root[data-theme=dark] .tiles .kpi{background:hsl(var(--th) 32% 20%)}
+:root[data-theme=dark] .tiles .kpi span{color:hsl(var(--th) 40% 75%)}
+:root[data-theme=dark] .tiles .kpi b{color:hsl(var(--th) 60% 90%)}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme=light]) .tiles .kpi{background:hsl(var(--th) 32% 20%)}
+  :root:not([data-theme=light]) .tiles .kpi span{color:hsl(var(--th) 40% 75%)}
+  :root:not([data-theme=light]) .tiles .kpi b{color:hsl(var(--th) 60% 90%)}
+}
+.hint{margin:6px 4px 0;font-size:12.5px;color:var(--mut);text-align:center}
+.credit{margin:10px 0 0;text-align:center;font-size:12px;color:var(--mut);letter-spacing:.02em}
+.drawer .credit{margin-top:2px}
+.led-pill{cursor:pointer}
+dialog.help h3{margin:16px 0 6px;font-size:13px;font-weight:600;color:var(--mut);text-transform:uppercase;letter-spacing:.05em}
+dialog.help ul{margin:0;padding-left:20px}
+dialog.help li{margin:6px 0;font-size:15px}
+dialog.help ul.gen{list-style:none;padding-left:0}
+dialog.help ul.gen li{display:flex;gap:10px;align-items:flex-start}
+dialog.help .gi{flex:none;width:26px;height:26px;border-radius:8px;background:var(--soft);display:grid;place-items:center;font-size:14px}
+dialog.help .led-pill{padding:8px;flex:none;cursor:default}
+.tabs button[aria-current=page] .ic{fill:currentColor;fill-opacity:.16}
+.tabs .ic{width:24px;height:24px;stroke-width:1.8}

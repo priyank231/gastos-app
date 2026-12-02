@@ -154,3 +154,19 @@ test('ticket: el OCR pierde la coma del total ("1680")', () => {
 test('ticket: solo articulos sin nada mas, suma en vez del mayor', () => {
   assert.equal(findAmount(['1 BOC 4,50', '2 AGUA 0,90 1,80', '1 YAKISOBA 4,50']).value, 10.8);
 });
+
+test('local: etiqueta explicita, marca conocida, sufijo legal y dominio web', () => {
+  assert.equal(findPlace(['TICKET 0001', 'Comercio: CAFETERIA LA PLAZA S.L.', 'Importe 3,20']), 'Cafeteria La Plaza');
+  assert.equal(findPlace(['Gracias por su visita', 'C/ Mayor 12', 'PANADERIA HORNO SAN JUAN', 'TEL 960 000 000']), 'Panaderia Horno San Juan');
+  assert.equal(findPlace(['  *** ', 'FERRETERIA GARCIA E HIJOS S.L.', 'CIF B12345678', 'Fecha 01/12/2026']), 'Ferreteria Garcia E Hijos');
+  assert.equal(findPlace(['Ticket 33', 'www.tiendaverde.com', 'Total 8,00']), 'Tiendaverde');
+});
+
+test('local: ignora direccion, telefono, CIF, fecha y palabras de ticket', () => {
+  assert.equal(findPlace(['FACTURA SIMPLIFICADA', 'CR CARDENAL ENRIQUE Y TARANCON 1', '12530 BORRIANA', 'TEL: 964 000 000', 'PELUQUERIA MARI CARMEN']), 'Peluqueria Mari Carmen');
+  assert.equal(findPlace(['01/12/2026 14:09', 'OP: 0655732', 'Terminal 12']), '');
+});
+
+test('local: una cabecera en mayusculas arriba gana a una linea suelta de abajo', () => {
+  assert.equal(findPlace(['BAR EL RINCON', 'Menu del dia', 'Cafe solo', 'Gracias']), 'Bar El Rincon');
+});

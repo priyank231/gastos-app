@@ -190,10 +190,10 @@ function saldoView() {
   const paidTotal = st.paidMe + st.paidPartner, pctMe = paidTotal > 0 ? Math.round((st.paidMe / paidTotal) * 100) : 50;
   const head = bal > 0 ? `${esc(partner.name)} te debe` : bal < 0 ? `Le debes a ${esc(partner.name)}` : 'Estáis en paz';
   return `<section class="card saldo ${tone}"><div class="duo">${avatar(me.name, 54, true)}<span class="duo-line" aria-hidden="true"></span>${avatar(partner.name, 54, true)}</div>
-      <div class="lbl">Saldo total</div><div class="big ${tone}">${eur(Math.abs(bal))}</div><div class="state ${bal === 0 ? 'ok' : 'warn'}">${head}</div>
+      ${h2('Saldo total', 'Quién debe a quién con todos los gastos compartidos. Verde: tu pareja te debe. Naranja: tú le debes. «Registrar pago entre vosotros» lo deja a cero cuando os pagáis.')}<div class="big ${tone}">${eur(Math.abs(bal))}</div><div class="state ${bal === 0 ? 'ok' : 'warn'}">${head}</div>
       <div class="row"><button class="btn" id="gSettle">Registrar pago entre vosotros</button></div></section>
     ${periodBar()}
-    <section class="card"><h2>${esc(title())}</h2>
+    <section class="card">${h2(esc(title()), 'Totales del periodo elegido (semana, mes o todo). «Tu parte» es lo que te corresponde pagar según el reparto de cada gasto. La barra muestra quién ha pagado más.')}
       <div class="kpis" style="margin-top:0">
         <div class="kpi"><span>Gastado en total</span><b>${eur(st.total)}</b></div>
         <div class="kpi"><span>Tu parte</span><b>${eur(st.myShare)}</b></div>
@@ -210,7 +210,7 @@ function listView() {
     const lead = e.photoId ? `<img class="thumb" alt="" data-photo="${esc(e.photoId)}">` : avatar(e.place || e.category);
     return `<div class="swipe" data-del-sid="${esc(e.id)}"><span class="swipe-bg">${icon('trash')}Borrar</span><button class="item" data-sid="${esc(e.id)}"><span>${lead}<span><span class="t">${esc(e.place || (e.settle ? 'Liquidación' : e.category))}</span><small>${fmtDay(e.date)} · ${sub}</small></span></span><b>${eur(e.amount)}</b></button></div>`;
   }).join('') : `<div class="empty">${icon('receipt')}<h3>Sin movimientos</h3><p>No hay gastos en este periodo.<br>Pulsa + para añadir el primero.</p></div>`;
-  return `${periodBar()}${body}`;
+  return `${periodBar()}<p class="hint">Toca un movimiento para editarlo · desliza a la izquierda para borrarlo</p>${body}`;
 }
 
 function ajustesView() {
@@ -238,7 +238,7 @@ function ajustesView() {
       <label class="check"><input type="checkbox" id="aAuto" ${autoReadOn() ? 'checked' : ''}> Leer automáticamente al añadir la foto</label></section>
     <section class="card set">${h2('Zona de riesgo', 'Borra los gastos compartidos de ESTE móvil (no los de tu pareja). Exporta antes si quieres conservarlos.')}
       <button class="btn danger" id="aLeave" style="width:100%">Salir del grupo y borrar</button></section>
-    <p class="ver">Versión ${APP_VERSION} · <button class="link upd" type="button">Actualizar app</button></p>`;
+    <p class="ver">Versión ${APP_VERSION} · <button class="link upd" type="button">Actualizar app</button></p><p class="credit">Diseñado por Priyank Patel</p>`;
 }
 
 export function view(tab) {

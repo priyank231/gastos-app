@@ -48,7 +48,7 @@
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
-  <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 20V11M10 20V4M16 20v-6M22 20H2"/></symbol>
+  <symbol id="i-chart" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 3v9h9"/></symbol>
   <symbol id="i-list" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></symbol>
   <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></symbol>
   <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
@@ -63,6 +63,7 @@
   <symbol id="i-share" viewBox="0 0 24 24"><path d="M12 3v12M7 8l5-5 5 5M5 14v6h14v-6"/></symbol>
   <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></symbol>
   <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></symbol>
   <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
   <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
   <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></symbol>
@@ -84,6 +85,7 @@
   <button class="link" id="lgToggle" type="button"></button>
   <button class="link" id="lgReset" type="button">He olvidado la contraseña</button>
   <button class="link" id="lgLocal" type="button" style="color:var(--mut);text-decoration:none">Continuar sin cuenta (solo en este móvil)</button>
+  <p class="credit">Diseñado por Priyank Patel</p>
 </div>
 
 <div id="chooser" class="chooser" hidden>
@@ -99,6 +101,7 @@
     <span><b>Compartido</b><small>Con tu pareja: reparto, saldo y fotos de tickets</small></span>
   </button>
   <div id="chAcct" class="chacct"></div>
+  <p class="credit">Diseñado por Priyank Patel</p>
   <button class="link" id="updateApp">Actualizar app</button>
   <button class="link" data-theme-btn style="text-decoration:none"><svg class="ic sm" style="vertical-align:-3px"><use href="#i-auto"/></svg> Tema: <span class="tl">Auto</span></button>
 </div>
@@ -114,7 +117,8 @@
     <button role="tab" data-appmode="ind" aria-selected="true">Individual</button>
     <button role="tab" data-appmode="shared" aria-selected="false">Compartido<i class="newdot" id="newDot" hidden></i></button>
   </div>
-  <span class="led-pill grey" id="led" role="status"><i class="led-dot"></i><span class="led-txt">Solo en este móvil</span></span>
+  <span class="led-pill grey" id="led" role="status" tabindex="0"><i class="led-dot"></i><span class="led-txt">Solo en este móvil</span></span>
+  <button class="icon-btn mbtn" id="helpBtn" aria-label="Ayuda de esta pantalla"><svg class="ic"><use href="#i-info"/></svg></button>
 </div>
 <div id="banner" class="banner" role="alert" hidden></div>
 <main id="view"></main>
@@ -143,6 +147,7 @@
     <button class="dr-item danger" data-dr="out" data-acct><svg class="ic"><use href="#i-x"/></svg>Cerrar sesión</button>
   </div>
   <p class="ver" id="drVer"></p>
+  <p class="credit">Diseñado por Priyank Patel</p>
 </aside>
 
 <nav class="tabs" aria-label="Secciones">

@@ -8,6 +8,7 @@ import * as shared from './shared-ui.js';
 import * as acct from './account-ui.js';
 import { initSwipe } from './swipe.js';
 import { initDrawer, initModeSwipe } from './drawer.js';
+import { showHelp } from './help.js';
 import * as imp from './import-ui.js';
 import { PERIODS, XLSX_MIME, periodBounds, allDates, buildMovements, buildSummary, periodCSV, toXlsx } from './exportxl.js';
 
@@ -93,6 +94,12 @@ window.addEventListener('gastos:status', updateLed);
 window.addEventListener('online', updateLed);
 window.addEventListener('offline', updateLed);
 
+// Primera vez: guía rápida de bienvenida (después queda siempre en el botón ⓘ)
+function maybeTour() {
+  try { if (localStorage.getItem('gastos.tour')) return; localStorage.setItem('gastos.tour', '1'); } catch { return; }
+  setTimeout(() => showHelp({ mode: appMode, tab, welcome: true }), 700);
+}
+
 function render() {
   const locked = acct.locked();                               // sin cuenta ni "usar sin cuenta": solo se ve el acceso
   $('#login').hidden = !locked;
@@ -101,6 +108,7 @@ function render() {
   if (appMode === 'choose' && !locked) acct.drawChooserAccount();
   for (const sel of ['.top', '.modebar', 'main', '.tabs']) document.querySelector(sel).hidden = choosing;
   if (choosing) { $('#fab').hidden = true; return; }
+  maybeTour();
   const sh = appMode === 'shared';
   document.querySelectorAll('.modeseg [data-appmode]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.appmode === appMode)));
   if (sh) setNews(false);
@@ -128,7 +136,7 @@ function savingsCard(s) {
     avg = '<div class="small mut">Se calcula cuando termine el primer mes completo con datos.</div>';
   }
   const last = st.months.slice(-6).reverse().map((x) => `<div class="mrow"><span>${monthLabel(x.y, x.m)}</span><b>${eur(x.saved)}</b></div>`).join('');
-  return `<section class="card"><h2>Ahorro</h2>
+  return `<section class="card">${h2('Ahorro', 'Ahorro = ingresos menos gastos del mes. Invertir no cuenta como gastar. El promedio usa solo meses completos.')}
     <div class="kpis" style="margin-top:0">
       <div class="kpi"><span>Este mes (hasta hoy)</span><b>${data.income || s.extra ? eur(s.saved) : '-'}</b></div>
       <div class="kpi"><span>Ingresos del mes</span><b>${data.income || s.extra ? eur(s.income) : '-'}</b></div>
@@ -146,7 +154,7 @@ function goalsCard() {
     return `<div class="cat"><div class="row1">${avatar(g.name)}<div class="meta"><div class="head"><span>${esc(g.name)}</span><span class="num">${eur(g.total)}${g.target > 0 ? ` <span class="mut">/ ${eur(g.target)}</span>` : ''}</span></div>
       ${g.target > 0 ? `<div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(p)}" aria-label="${esc(g.name)}"><i style="width:${p}%"></i></div>` : ''}</div></div></div>`;
   }).join('');
-  return `<section class="card"><h2>Objetivos de ahorro</h2>${rows}</section>`;
+  return `<section class="card">${h2('Objetivos de ahorro', 'Dinero que apartas para un objetivo (un viaje, por ejemplo). Añade aportaciones con el botón + y fija la meta en Ajustes.')}${rows}</section>`;
 }
 
 function viewMes() {
@@ -161,9 +169,19 @@ function viewMes() {
     else if (isCur && s.spent > expected) { state = `Por encima del ritmo (+${eur(s.spent - expected)})`; cls = 'warn'; }
     else { state = isCur ? 'Dentro del ritmo' : 'Dentro del presupuesto'; }
   }
-  const ringCls = s.pct >= 1 ? 'bad' : s.pct >= 0.85 ? 'warn' : '';
   const C = 2 * Math.PI * 42;
   const pctShown = Math.round(s.pct * 100);
+  // Círculo multicolor: un tramo por categoría (su color es el de su icono) y el hueco es lo que queda libre
+  const spentRows = s.rows.filter((r) => r.spent > 0).sort((a, b) => b.spent - a.spent);
+  const denom = Math.max(s.budget, s.spent, 1);
+  let acc = 0;
+  const arcs = spentRows.map((r) => {
+    const len = (r.spent / denom) * C, vis = Math.max(0, len - (len > 3 ? 1.2 : 0));
+    const el = `<circle class="seg" cx="50" cy="50" r="42" transform="rotate(-90 50 50)" style="stroke:hsl(${hueOf(r.name)} 70% 52%)" stroke-dasharray="${vis.toFixed(2)} ${(C - vis).toFixed(2)}" stroke-dashoffset="${(-acc).toFixed(2)}"/>`;
+    acc += len;
+    return el;
+  }).join('');
+  const legend = spentRows.slice(0, 4).map((r) => `<span class="lg"><i style="background:hsl(${hueOf(r.name)} 70% 52%)"></i>${esc(r.name)} <b>${eur(r.spent)}</b></span>`).join('');
   const onboarding = data.categories.length === 0 && data.payments.length === 0
     ? `<div class="card">${h2('Empieza aquí', 'Aún no hay plan de presupuesto. En <b>Ajustes</b> puedes importar tu Excel (hoja "Gastos") o escribir el presupuesto mensual de cada categoría. Con el botón + añades gastos, ingresos extra o aportaciones.')}</div>` : '';
   const rows = s.rows.map((r) => {
@@ -183,20 +201,20 @@ function viewMes() {
     return `<div class="cat">${main}</div>`;
   }).join('');
   return `${onboarding}
-  <section class="card heroc"><div class="hero">
+  <section class="card hero-card">${h2('Este mes', 'El círculo es tu presupuesto del mes. Cada color es una categoría y su tamaño, lo que has gastado en ella. El hueco que queda es lo que te sobra. Toca una categoría más abajo para ver sus gastos.')}<div class="hero">
     <svg class="ring" viewBox="0 0 100 100" role="img" aria-label="${pctShown}% del presupuesto gastado">
-      <circle class="ring-bg" cx="50" cy="50" r="42"/>
-      <circle class="ring-fg ${ringCls}" cx="50" cy="50" r="42" transform="rotate(-90 50 50)" stroke-dasharray="${(C * Math.min(1, s.pct)).toFixed(1)} ${C.toFixed(1)}"/>
+      <circle class="ring-bg" cx="50" cy="50" r="42"/>${arcs}
       <text class="ring-t" x="50" y="56" text-anchor="middle">${pctShown}%</text></svg>
     <div class="txt"><div class="lbl">Te queda este mes</div><div class="big">${eur(s.remaining)}</div><div class="state ${cls}">${esc(state)}</div></div></div>
-    <div class="kpis">
-      <div class="kpi"><span>Gastado</span><b>${eur(s.spent)}</b></div>
-      <div class="kpi"><span>Presupuesto</span><b>${eur(s.budget)}</b></div>
-      <div class="kpi"><span>${s.daysLeft > 0 ? `Por día (${s.daysLeft} días)` : 'Días restantes'}</span><b>${s.daysLeft > 0 ? eur(s.daily) : '0'}</b></div>
-      <div class="kpi"><span>Libre tras plan e inversión</span><b>${data.income ? eur(s.free) : '-'}</b></div>
+    ${legend ? `<div class="legend">${legend}</div>` : ''}
+    <div class="kpis tiles">
+      <div class="kpi" style="--th:28"><span>Gastado</span><b>${eur(s.spent)}</b></div>
+      <div class="kpi" style="--th:268"><span>Presupuesto</span><b>${eur(s.budget)}</b></div>
+      <div class="kpi" style="--th:185"><span>${s.daysLeft > 0 ? `Por día (${s.daysLeft} días)` : 'Días restantes'}</span><b>${s.daysLeft > 0 ? eur(s.daily) : '0'}</b></div>
+      <div class="kpi" style="--th:145"><span>Libre tras plan e inversión</span><b>${data.income ? eur(s.free) : '-'}</b></div>
     </div></section>
   ${savingsCard(s)}${goalsCard()}
-  <section class="card"><h2>Por categoría</h2>${rows || `<div class="empty">${icon('chart')}<br>Sin categorías todavía.</div>`}</section>`;
+  <section class="card">${h2('Por categoría', 'Cada barra compara lo gastado con el presupuesto de la categoría. Toca una categoría con gasto para ver sus movimientos del mes. Si la barra se pone roja, te has pasado.')}${rows || `<div class="empty">${icon('chart')}<br>Sin categorías todavía.</div>`}</section>`;
 }
 
 function viewHist() {
@@ -208,7 +226,7 @@ function viewHist() {
     ...data.contributions.map((c) => ({ type: 'goal', tag: 'Aportación', id: c.id, date: c.date, title: goalName.get(c.goalId) || 'Objetivo', sub: c.concept || 'Aportación', amount: eur(c.amount) })),
     ...data.investments.map((i) => ({ type: 'invest', tag: 'Inversión', id: i.id, date: i.date, title: i.concept || 'Inversión', sub: 'Inversión', amount: eur(i.amount) })),
   ].filter((x) => x.date.startsWith(prefix)).sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
-  const importBtn = `<button class="btn soft" data-act="import" style="width:100%;margin:8px 0 2px">${icon('file')}Importar extracto del banco (PDF)</button>`;
+  const importBtn = `<button class="btn soft" data-act="import" style="width:100%;margin:8px 0 2px">${icon('file')}Importar extracto del banco (PDF)</button><p class="hint">Toca un movimiento para editarlo · desliza a la izquierda para borrarlo</p>`;
   if (!list.length) return `${importBtn}<div class="empty">${icon('receipt')}<h3>Sin movimientos</h3><p>No hay nada este mes.<br>Pulsa + para añadir el primero.</p></div>`;
   const dayTotal = new Map();
   for (const e of list) if (e.n) dayTotal.set(e.date, (dayTotal.get(e.date) || 0) + e.n);
@@ -271,7 +289,7 @@ function viewAjustes() {
     <label>Importar movimientos desde CSV<input type="file" id="sCsvIn" accept=".csv,text/csv,text/plain"></label></section>
   <section class="card set"><h2>Zona de riesgo</h2>
     <button class="btn danger" id="sWipe" style="width:100%">Borrar todos los datos</button></section>
-  <p class="ver">Versión ${APP_VERSION} · <button class="link upd" type="button">Actualizar app</button></p>`;
+  <p class="ver">Versión ${APP_VERSION} · <button class="link upd" type="button">Actualizar app</button></p><p class="credit">Diseñado por Priyank Patel</p>`;
 }
 
 function bindAjustes() {
@@ -772,6 +790,8 @@ initDrawer({
   version: APP_VERSION,
 });
 initModeSwipe($('#view'), { current: () => appMode, setMode });
+$('#helpBtn').onclick = () => showHelp({ mode: appMode, tab });
+$('#led').onclick = () => showHelp({ mode: appMode, tab });
 acct.init({
   render,
   getData: () => data,

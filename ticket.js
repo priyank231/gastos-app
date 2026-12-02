@@ -129,21 +129,46 @@ export function findDate(text, today = new Date()) {
   return ok[0] || '';
 }
 
-const LEGAL = /\b(s\.?\s?a\.?u?\.?|s\.?\s?l\.?u?\.?|s\.?\s?coop\.?|c\.?b\.?)\s*$/i;
-const SKIP_PLACE = /\b(cif|nif|n\.?i\.?f|tel|telf|tlf|www|http|factura|ticket|simplificada|fecha|hora|c\/|calle|avda|avenida|plaza|c\.p|cp\b|gracias|bienvenid|operacion|terminal|caja)\b/i;
+const LEGAL = /\b(s\.?\s?a\.?u?\.?|s\.?\s?l\.?u?\.?|s\.?\s?coop\.?|c\.?b\.?|s\.?\s?l\.?\s?u\.?)\s*$/i;
+const SKIP_PLACE = /\b(cif|nif|n\.?i\.?f|tel|telf|tlf|telefono|www|http|https|email|e-mail|factura|ticket|simplificada|fecha|hora|c\/|calle|cl\.|avda|avenida|plaza|pza|paseo|ronda|travesia|camino|poligono|pol\.|nave|local|km|c\.p|cp\b|gracias|bienvenid|operacion|terminal|caja|cajero|atendid|le atendio|cliente|mesa|camarero|comensal|vendedor|duplicado|copia|iva|total|importe|tarjeta|visa|mastercard|aut|arc|aid)\b/i;
+// comercios habituales: una linea de cabecera con su nombre pesa mucho como "local"
+const BRAND = /mercadona|carrefour|lidl|supermercados dia|\bdia\s+s\.?a|alcampo|eroski|consum|aldi\b|ahorramas|bonpreu|caprabo|condis|froiz|gadis|hipercor|el corte ingles|primark|zara|h\s?&\s?m|decathlon|ikea|leroy merlin|bricomart|bauhaus|media\s?markt|fnac|mcdonald|burger king|telepizza|domino|starbucks|\bkfc\b|foster|repsol|cepsa|galp|ballenoil|farmacia|panaderia|cafeteria|restaurante|cerveceria|taberna|estanco|ferreteria|peluquer|kebab|pizzer|heladeria/;
+const LABEL_RE = /^\s*(?:comercio|establecimiento|comerciante|tienda|razon social|empresa|local)\s*[:\-]\s*(.+)$/i;
 
+const titleCase = (t) => t.toLowerCase().replace(/(^|[\s\-'])\p{L}/gu, (c) => c.toUpperCase());
+const tidy = (raw) => raw.replace(/[^\p{L}\p{N}&.\-' ]/gu, ' ').replace(/\s+/g, ' ').trim();
+
+/**
+ * Nombre del comercio. Orden: etiqueta explicita ("Comercio: X"), puntuacion de las lineas de cabecera
+ * (arriba, en mayusculas, sufijo S.L./S.A., marcas conocidas, sin numeros ni direcciones) y, si no, el dominio web.
+ */
 export function findPlace(lines) {
-  for (const raw of lines.slice(0, 10)) {
-    if (SKIP_PLACE.test(norm(raw))) continue;                      // se filtra sobre el texto original (antes de quitar "/")
-    const line = raw.replace(/[^\p{L}\p{N}&.\-' ]/gu, ' ').replace(/\s+/g, ' ').trim();
-    const letters = (line.match(/\p{L}/gu) || []).length;
-    if (letters < 3 || line.length > 40 || letters / line.length < 0.6) continue;
-    if ((line.match(/\d/g) || []).length >= 2) continue;          // numeros de calle, CP, telefonos
-    const clean = line.replace(LEGAL, '').trim();
-    if (clean.length < 3) continue;
-    return clean.toLowerCase().replace(/(^|[\s\-'])\p{L}/gu, (c) => c.toUpperCase());
+  for (const raw of lines.slice(0, 20)) {
+    const m = raw.match(LABEL_RE);
+    if (m) { const c = tidy(m[1]).replace(LEGAL, '').trim(); if (c.length >= 3) return titleCase(c); }
   }
-  return '';
+  let best = null;
+  lines.slice(0, 12).forEach((raw, i) => {
+    if (SKIP_PLACE.test(norm(raw))) return;                      // se filtra sobre el texto original (antes de quitar "/")
+    const line = tidy(raw);
+    const letters = (line.match(/\p{L}/gu) || []).length;
+    if (letters < 3 || line.length > 42 || letters / line.length < 0.6) return;
+    if ((line.match(/\d/g) || []).length >= 2) return;           // numeros de calle, CP, telefonos
+    const clean = line.replace(LEGAL, '').trim();
+    if (clean.length < 3) return;
+    const words = clean.split(' ').length;
+    const upper = (line.match(/\p{Lu}/gu) || []).length / letters;
+    let score = 12 - i;                                          // mas arriba, mejor
+    if (upper > 0.7) score += 3;                                 // las cabeceras suelen ir en mayusculas
+    if (LEGAL.test(line)) score += 4;                            // "..., S.L." es casi seguro el nombre
+    if (BRAND.test(norm(line))) score += 8;
+    if (words >= 1 && words <= 4) score += 2;
+    if (/^[\p{L}\s&.\-']+$/u.test(line)) score += 1;
+    if (!best || score > best.score) best = { score, text: clean };
+  });
+  if (best) return titleCase(best.text);
+  const web = norm(lines.join(' ')).match(/(?:www\.)([a-z0-9-]{3,})\.(?:com|es|net|org|eu)\b/);
+  return web ? titleCase(web[1]) : '';
 }
 
 const RULES = [
