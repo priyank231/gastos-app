@@ -14,32 +14,79 @@ function toNumber(intPart, dec) {
 }
 
 /** Todos los importes de una linea. */
+const PCT = /\d{1,3}(?:[.,]\d{1,2})?\s?%/g;
 export function moneyIn(line) {
   const out = [];
-  for (const m of String(line).matchAll(MONEY)) {
+  for (const m of String(line).replace(PCT, ' ').matchAll(MONEY)) {
     const n = toNumber(m[1], m[2]);
     if (n > 0 && n < 100000) out.push(n);
   }
   return out;
 }
 
+const STRONG_TOTAL = /a\s*pagar|total\s*\(?\s*eur|total\s*factura|importe\s*total|total\s*venta|total\s*compra/;
+const COUNT_RE = /articulo|unidades|\buds?\b|\bitems?\b|lineas|n[ºo°]\s*\d|productos|bultos/;
+const IVA_INC = /(?:iva|impuestos?)\s*(?:inc\w*|incl\w*)|con\s*iva|iva\s*\(?\s*\d{1,2}\s*%?\s*\)?\s*inc\w*/g;
+const CASH_RE = /entregad|recibid|efectivo|contado|\bpago\b.*\bentrega/;
+const CHANGE_RE = /cambio|devuelt|vuelta/;
+const cents = (n) => Math.round(n * 100);
+
+/**
+ * Elige el importe total puntuando evidencias independientes (gana el valor con mas apoyo):
+ *  - linea "TOTAL"/"A PAGAR" (no IVA, base, cuota, descuento, nº de articulos)  -> 2 (3 si es explicita)
+ *  - linea del pago con tarjeta                                                    -> 2
+ *  - efectivo entregado menos cambio                                               -> 2
+ *  - fila de impuestos donde base + cuota = total                                  -> 3
+ * Los porcentajes (21%) y los importes de lineas de IVA/base/cuota nunca cuentan como total.
+ */
 export function findAmount(lines) {
-  const keyed = [];
+  const score = new Map();           // centimos -> { value, w, keyed, order }
+  let order = 0;
+  const add = (value, w, keyed) => {
+    if (!(value > 0 && value < 100000)) return;
+    const k = cents(value);
+    const cur = score.get(k) || { value, w: 0, keyed: false, order: 0 };
+    cur.w += w; cur.keyed = cur.keyed || keyed; cur.order = ++order;
+    score.set(k, cur);
+  };
+  const clean = (raw) => norm(raw).replace(IVA_INC, ' ');
+  let tender = 0, change = 0;
+
   for (let i = 0; i < lines.length; i++) {
-    const l = norm(lines[i]);
-    if (!TOTAL_RE.test(l) || NOT_TOTAL_RE.test(l)) continue;
-    let vals = moneyIn(lines[i]);
-    if (!vals.length && lines[i + 1] && !NOT_TOTAL_RE.test(norm(lines[i + 1]))) vals = moneyIn(lines[i + 1]);   // importe en la linea siguiente
-    if (vals.length) keyed.push(vals[vals.length - 1]);
+    const raw = lines[i], l = clean(raw);
+    const bad = NOT_TOTAL_RE.test(l) || COUNT_RE.test(l);
+    // fila de impuestos: base + cuota = total
+    const vals = moneyIn(raw);
+    const taxy = /iva|base|cuota|impuesto|tipo/.test(norm(raw)) || /iva|base|cuota|impuesto/.test(norm(lines[i - 1] || ''));
+    for (let j = 0; taxy && j + 2 < vals.length; j++) {
+      if (Math.abs(vals[j] + vals[j + 1] - vals[j + 2]) <= 0.02) add(vals[j + 2], 3, true);
+    }
+    if (CHANGE_RE.test(l) && vals.length) change = vals[vals.length - 1];
+    if (CASH_RE.test(l) && vals.length) tender = vals[vals.length - 1];
+    if (TOTAL_RE.test(l) && !bad) {
+      let v = vals;
+      const next = lines[i + 1];
+      if (!v.length && next && !NOT_TOTAL_RE.test(clean(next)) && !COUNT_RE.test(clean(next))) v = moneyIn(next);   // importe en la linea siguiente
+      if (v.length) add(v[v.length - 1], STRONG_TOTAL.test(l) ? 3 : 2, true);
+    }
   }
-  if (keyed.length) return { value: Math.max(...keyed), sure: true };
-  const paid = [];
+  if (change > 0 && tender > change) add(Math.round((tender - change) * 100) / 100, 2, false);
+  const cashPaid = change > 0;
   for (const raw of lines) {
-    const l = norm(raw);
-    if (PAY_RE.test(l) && !NOT_TOTAL_RE.test(l)) paid.push(...moneyIn(raw));
+    const l = clean(raw);
+    if (!PAY_RE.test(l) || NOT_TOTAL_RE.test(l) || COUNT_RE.test(l)) continue;
+    if (cashPaid && CASH_RE.test(l)) continue;                   // el efectivo entregado no es lo que cuesta
+    const v = moneyIn(raw);
+    if (v.length) add(v[v.length - 1], 2, false);
   }
-  if (paid.length) return { value: Math.max(...paid), sure: false };
-  const all = lines.flatMap(moneyIn);
+
+  if (score.size) {
+    const best = [...score.values()].sort((x, y) => (y.w - x.w) || (y.order - x.order))[0];
+    return { value: best.value, sure: best.keyed || best.w >= 4 };
+  }
+  // sin ninguna pista: el mayor importe de las lineas que no son IVA/base/cambio/etc.
+  const ok = lines.filter((raw) => { const l = clean(raw); return !NOT_TOTAL_RE.test(l) && !COUNT_RE.test(l) && !CASH_RE.test(l); });
+  const all = (ok.length ? ok : lines).flatMap(moneyIn);
   return all.length ? { value: Math.max(...all), sure: false } : { value: null, sure: false };
 }
 

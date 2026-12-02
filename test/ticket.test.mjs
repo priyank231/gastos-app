@@ -85,3 +85,31 @@ test('ticket vacio o ilegible no revienta', () => {
   assert.equal(r.amount, null);
   assert.equal(parseTicket('@@## ??', { today }).empty, true);
 });
+
+test('importe: no confunde el tipo de IVA (21%) ni la cuota con el total', () => {
+  assert.equal(findAmount(['Menu 18,00', 'IVA 10% 1,64', 'Base imponible 16,36', 'TOTAL 18,00']).value, 18);
+  assert.equal(findAmount(['TOTAL IVA 21,00 %', 'TOTAL 100,00']).value, 100);
+  assert.deepEqual(moneyIn('IVA 21,00% cuota 3,15'), [3.15]);
+});
+
+test('importe: "TOTAL (IVA incluido)" cuenta como total', () => {
+  assert.equal(findAmount(['Cafe 1,50', 'Bocata 4,20', 'TOTAL (IVA incluido) 5,70', 'IVA 10% 0,52']).value, 5.7);
+});
+
+test('importe: fila de impuestos base + cuota = total', () => {
+  const r = findAmount(['Tipo Base Cuota Total', 'IVA 21% 33,06 6,94 40,00', 'Gracias']);
+  assert.deepEqual(r, { value: 40, sure: true });
+});
+
+test('importe: efectivo entregado menos cambio, ignorando el nº de articulos', () => {
+  const r = findAmount(['TOTAL ARTICULOS 12,00', 'EFECTIVO 50,00', 'CAMBIO 7,50']);
+  assert.equal(r.value, 42.5);
+});
+
+test('importe: sin TOTAL no elige el IVA ni el cambio aunque sean mayores', () => {
+  assert.equal(findAmount(['Pan 1,20', 'Leche 0,90', 'IVA 10% 99,00', 'CAMBIO 80,00']).value, 1.2);
+});
+
+test('importe: varios TOTAL, gana el apoyado por el pago con tarjeta', () => {
+  assert.equal(findAmount(['TOTAL SIN DTO 45,00', 'TOTAL 40,00', 'TARJETA 40,00']).value, 40);
+});

@@ -3,14 +3,38 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#f4f6fb" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#0b1020" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f2f2f7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
 <meta name="color-scheme" content="light dark">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Gastos">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <title>Gastos</title>
+<script>
+// Tema: auto (sistema) / claro / oscuro. Se aplica antes de pintar para evitar el parpadeo.
+(function(){
+  var K='gastos.theme', ORDER=['auto','light','dark'], LABEL={auto:'Auto',light:'Claro',dark:'Oscuro'};
+  function get(){try{var t=localStorage.getItem(K);return ORDER.indexOf(t)>=0?t:'auto'}catch(e){return 'auto'}}
+  function apply(t){
+    var r=document.documentElement;
+    if(t==='auto')r.removeAttribute('data-theme');else r.setAttribute('data-theme',t);
+    var dark=t==='dark'||(t==='auto'&&window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches);
+    document.querySelectorAll('meta[name=theme-color]').forEach(function(m){m.setAttribute('content',dark?'#000000':'#f2f2f7');m.removeAttribute('media')});
+    document.querySelectorAll('[data-theme-btn] .tl').forEach(function(e){e.textContent=LABEL[t]});
+    document.querySelectorAll('[data-theme-btn] use').forEach(function(u){u.setAttribute('href','#i-'+(t==='auto'?'auto':t==='light'?'sun':'moon'))});
+  }
+  apply(get());
+  document.addEventListener('DOMContentLoaded',function(){apply(get())});
+  document.addEventListener('click',function(e){
+    if(!e.target.closest('[data-theme-btn]'))return;
+    var n=ORDER[(ORDER.indexOf(get())+1)%3];
+    try{localStorage.setItem(K,n)}catch(x){}
+    apply(n);
+  });
+  if(window.matchMedia)matchMedia('(prefers-color-scheme: dark)').addEventListener('change',function(){if(get()==='auto')apply('auto')});
+})();
+</script>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-180.png">
@@ -33,6 +57,9 @@
   <symbol id="i-share" viewBox="0 0 24 24"><path d="M12 3v12M7 8l5-5 5 5M5 14v6h14v-6"/></symbol>
   <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></symbol>
   <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></symbol>
+  <symbol id="i-auto" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18z" fill="currentColor"/></symbol>
   <symbol id="i-file" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 13h6M9 17h6"/></symbol>
 </svg>
 
@@ -49,6 +76,7 @@
     <span><b>Compartido</b><small>Con tu pareja: reparto, saldo y fotos de tickets</small></span>
   </button>
   <button class="link" id="updateApp">Actualizar app</button>
+  <button class="link" data-theme-btn style="text-decoration:none"><svg class="ic sm" style="vertical-align:-3px"><use href="#i-auto"/></svg> Tema: <span class="tl">Auto</span></button>
 </div>
 
 <header class="top">
@@ -58,7 +86,8 @@
 </header>
 <div class="modebar">
   <span class="pill" id="modeName"></span>
-  <button class="pill-btn" id="modeSwitch"><svg class="ic sm"><use href="#i-swap"/></svg>Cambiar</button>
+  <div><button class="pill-btn" data-theme-btn aria-label="Cambiar tema (auto, claro, oscuro)"><svg class="ic sm"><use href="#i-auto"/></svg><span class="tl">Auto</span></button>
+  <button class="pill-btn" id="modeSwitch"><svg class="ic sm"><use href="#i-swap"/></svg>Cambiar</button></div>
 </div>
 <div id="banner" class="banner" role="alert" hidden></div>
 <main id="view"></main>
