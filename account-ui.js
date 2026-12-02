@@ -137,6 +137,7 @@ export function accountCard() {
     <div class="small" id="acStatus" role="status" style="margin-top:8px">${esc(statusLabel())}</div>
     ${unverified ? `<p class="small warnmsg" style="margin:10px 0 0">Falta verificar tu correo (lo necesitas para aceptar invitaciones). Revisa tu bandeja y la carpeta de spam.</p>
       <div class="row"><button class="btn" id="acResend">Reenviar correo</button><button class="btn" id="acCheck">Ya lo verifiqué</button></div>` : ''}
+    <div class="row"><button class="btn primary" id="acSync">Subir mis datos ahora</button></div>
     <div class="row"><button class="btn" id="acSwitch">Entrar con otra cuenta</button><button class="btn danger" id="acOut">Cerrar sesión</button></div></section>`;
 }
 
@@ -147,8 +148,27 @@ export function bindAccount() {
   on('acCheck', async () => {
     try { user = (await acc.refreshUser()) || user; toast(user?.emailVerified ? 'Correo verificado ✓' : 'Todavía no aparece verificado'); ctx.render(); } catch (err) { toast(acc.errMsg(err)); }
   });
+  on('acSync', uploadMine);
   on('acOut', () => doSignOut(false));
   on('acSwitch', () => doSignOut(true));
+}
+
+const summary = (d) => [`${d.expenses.length} gastos`, `${d.incomes.length} ingresos`, `${d.categories.length} categorías`, d.investments.length ? `${d.investments.length} inversiones` : ''].filter(Boolean).join(', ');
+
+/** Botón "Subir mis datos ahora": marca todo como pendiente, sube y comprueba que la nube lo tiene. */
+async function uploadMine() {
+  if (!user) return toast('Aún no hay conexión con tu cuenta. Inténtalo en unos segundos.');
+  const b = document.getElementById('acSync');
+  if (b) b.disabled = true;
+  try {
+    put(K.localAt, Date.now());
+    await upload();
+    const meta = await cloud.getMeta(user.uid);
+    toast(meta ? `Subido a la nube: ${summary(ctx.getData())}` : 'No se pudo comprobar la subida', null, null, 9000);
+  } catch (err) {
+    setStatus('error');
+    toast(err?.code === 'permission-denied' ? 'La nube rechazó la subida: faltan publicar las reglas de Firestore.' : 'No se pudo subir (¿hay conexión?)', null, null, 9000);
+  } finally { if (b) b.disabled = false; }
 }
 
 /** Va a la pantalla de acceso (crear cuenta o entrar). */
