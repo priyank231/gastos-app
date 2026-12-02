@@ -33,13 +33,18 @@ Si cambias archivos, sube `VERSION` en `sw.js` y `APP_VERSION` en `ui.js`.
 
 ## 5. Con Claude Code en el otro PC
 Abre la carpeta del repo y dile: "Lee README.md y CONTINUAR.md y sigue el proyecto".
-Estado actual: v13 (individual, compartido con sincronizacion Firebase, tema claro/oscuro/auto, estilo iOS, OCR de tickets mejorado, importar extracto Trade Republic, copia completa, Excel por periodo).
+Estado actual: v14 (cuentas de usuario con Firebase Auth, copia individual en la nube, compartido con invitacion por correo, tema claro/oscuro/auto, estilo iOS, OCR de tickets mejorado, importar extracto Trade Republic, copia completa, Excel por periodo). Version estable anterior: tag v13-estable.
 Explicacion completa (incluye Firebase): `docs/Explicacion_Proyecto_Gastos.docx`.
 
 ## 5b. Firebase (modo compartido)
 - Proyecto `gastos-pareja-42b1f`, Firestore en eur3. Config web en `sync.js`.
 - Reglas: pega `firestore.rules` en Firebase -> Firestore -> Reglas -> Publicar (hay que volver a publicar si cambian).
 - Cada grupo se identifica por su codigo (UUID); es la llave de acceso, no se comparte.
+
+## 5c. Cuentas (v14) - pasos en Firebase
+- Authentication -> Metodo de acceso -> activar Correo electronico/Contrasena.
+- Firestore -> Reglas -> pegar firestore.rules -> Publicar (incluye users/{uid} y grupos protegidos).
+- Volver a v13: git revert v13-estable..HEAD && git push (los grupos protegidos con cuentas dejarian de ir en v13).
 
 ## 6. Pendientes
 - Probar sincronizacion con dos moviles reales.

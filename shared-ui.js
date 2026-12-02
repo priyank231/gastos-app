@@ -3,6 +3,8 @@ import { MONTHS, eur, localISO, parseAmount, uid } from './core.js';
 import { SHARED_CATS, defaultShared, createGroup, partnerOf, nameOf, balance, periodRange, periodEntries, periodStats,
   makeExport, validateExport, applyImport, validateShared, sharedCSV, knownPlaces, normEntry, mergeEntries } from './shared.js';
 import * as sync from './sync.js';
+import * as acct from './account-ui.js';
+import * as account from './account.js';
 import { $, esc, dec, toast, banner, deliver, copyText, h2, icon, avatar, APP_VERSION, autoReadOn, setAutoRead,
   setScanStatus, scanTicket, describeScan } from './ui.js';
 import { putPhoto, getPhoto, delPhoto, compress, blobToDataURL, dataURLToBlob } from './photos.js';
@@ -108,13 +110,16 @@ export async function ensureSync() {
   if (!gid) { setSyncStatus('off'); return; }
   setSyncStatus('connecting');
   try {
-    await sync.ensureGroup(gid, S.members, S.meId);
+    await sync.ensureGroup(gid, S.members, S.meId, { protect: acct.hasAccount(), invited: pendingInvite });
+    pendingInvite = '';
     const stop = await sync.listen(gid, { onEntries: onRemoteEntries, onMembers: onRemoteMembers,
       onStatus: (s) => { if (syncGroup === gid) setSyncStatus(s); } });
     if (syncGroup !== gid) { stop(); return; }
     stopSync = stop;
   } catch { if (syncGroup === gid) setSyncStatus('error'); }
 }
+let pendingInvite = '';                                // correo de la pareja al crear un grupo protegido
+export const kickSync = () => retrySync();
 const retrySync = () => {
   if (!syncGroup) return;
   if (!stopSync) { syncGroup = ''; ensureSync(); } else flushPush();
@@ -156,9 +161,11 @@ const pasteBox = (id, btnId, label) => `<label style="margin-top:14px">O pega aq
 
 function setupView() {
   return `<section class="card set">${h2('Configurar compartido', 'Los gastos se actualizan solos en los dos móviles. El primero crea el grupo y le pasa el código a su pareja; el otro se une con ese código.')}
-    <label>Tu nombre<input id="gMe" maxlength="30" placeholder="Ej. Priyank"></label>
+    <label>Tu nombre<input id="gMe" maxlength="30" placeholder="Ej. Priyank" value="${esc(acct.getProfile()?.name || '')}"></label>
     <label>Nombre de tu pareja<input id="gPartner" maxlength="30" placeholder="Ej. Bea"></label>
+    ${acct.hasAccount() ? '<label>Correo de tu pareja (opcional)<input id="gPartnerMail" type="email" inputmode="email" autocapitalize="off" placeholder="su@correo.com"></label><p class="small mut" style="margin:6px 0 0">Si lo escribes, ella verá la invitación al entrar con ese correo y no necesita código. El grupo queda privado: solo vosotros dos.</p>' : ''}
     <div class="row"><button class="btn primary" id="gCreate">Crear grupo</button></div></section>
+  <section class="card set" id="gInvCard" hidden>${h2('Invitaciones para ti', 'Tu pareja te ha invitado con tu correo.')}<div id="gInvites"></div></section>
   <section class="card set">${h2('Unirte o recuperar con el código', 'Sirve para unirte al grupo de tu pareja y también para recuperar tus gastos en un móvil nuevo: están guardados en la nube. El código está en Ajustes → Sincronización del otro móvil. No crees otro grupo: os saldría cada uno por su lado.')}
     <label>Código del grupo<input id="gCode" autocapitalize="off" autocomplete="off" placeholder="Pega el código"></label>
     <div class="row"><button class="btn primary" id="gJoinCode">Continuar con el código</button></div><div id="gWho"></div></section>
@@ -203,13 +210,16 @@ function listView() {
 
 function ajustesView() {
   const p = partnerOf(S), me = S.members.find((m) => m.id === S.meId);
-  return `<section class="card set">${h2('Nombres', 'Tu nombre lo ve tu pareja tal cual lo escribas.')}
+  return `${acct.accountCard()}<section class="card set">${h2('Nombres', 'Tu nombre lo ve tu pareja tal cual lo escribas.')}
       <label>Tu nombre<input id="aMe" maxlength="30" value="${esc(me.name)}"></label>
       <label>Tu pareja<input id="aPartner" maxlength="30" value="${esc(p.name)}"></label></section>
     <section class="card set">${h2('Sincronización y copia en la nube', 'Cada gasto compartido se guarda solo en la nube y se actualiza en los dos móviles: es tu copia de seguridad. Si cambias de móvil o lo pierdes, instala la app, entra en Compartido y pega este código. Guárdalo en un sitio seguro (es la llave del grupo: no lo compartas con nadie más). Las fotos de tickets no se guardan en la nube.')}
       <div class="small" id="syncState" role="status">${esc(syncLabel())}</div>
       <label>Código del grupo<input id="aCode" readonly value="${esc(S.groupId)}"></label>
-      <div class="row"><button class="btn" id="aCopyCode">Copiar código</button></div></section>
+      <div class="row"><button class="btn" id="aCopyCode">Copiar código</button></div>
+      ${acct.hasAccount() ? `<label style="margin-top:16px">Invitar a mi pareja por correo<input id="aInviteMail" type="email" inputmode="email" autocapitalize="off" placeholder="su@correo.com"></label>
+      <div class="row"><button class="btn primary" id="aInvite">Proteger grupo e invitar</button></div>
+      <p class="small mut" style="margin:8px 0 0">Convierte el grupo en privado (solo cuentas invitadas). Hasta que tu pareja acepte la invitación con su correo, su móvil dejará de sincronizar.</p>` : ''}</section>
     <details class="card adv"><summary>Avanzado: copia manual sin Firebase</summary>
       <p class="small mut">Por si algún día cambia el servidor o no hay conexión. Con la sincronización activa no hace falta.</p>
       <h2>Enviar a tu pareja (todo)</h2>
@@ -243,10 +253,12 @@ export function afterRender(tab) {
   document.querySelectorAll('[data-sid]').forEach((b) => { b.onclick = () => openForm(b.dataset.sid); });
 
   if (!hasGroup()) {
+    loadInvites();
     $('#gCreate').onclick = () => {
+      pendingInvite = ($('#gPartnerMail')?.value || '').trim();
       S = createGroup($('#gMe').value, $('#gPartner').value);
       save(); rerender(); ensureSync();
-      toast('Grupo creado. Pasa a tu pareja el código de Ajustes → Sincronización.', null, null, 8000);
+      toast(pendingInvite ? 'Grupo creado. Tu pareja verá la invitación al entrar con su correo.' : 'Grupo creado. Pasa a tu pareja el código de Ajustes → Sincronización.', null, null, 8000);
     };
     $('#gJoinCode').onclick = joinWithCode;
     $('#gJoin').onchange = (e) => importFile(e);
@@ -265,6 +277,9 @@ export function afterRender(tab) {
     $('#gExpJson').onclick = exportJson;
     $('#gExpCsv').onclick = exportCsv;
     $('#gExpCopy').onclick = exportCopy;
+    acct.bindAccount();
+    const inv = document.getElementById('aInvite');
+    if (inv) inv.onclick = inviteFromSettings;
     $('#aCopyCode').onclick = async () => toast(await copyText(S.groupId) ? 'Código copiado' : 'No se pudo copiar: selecciónalo y cópialo a mano');
     $('#aImport').onchange = (e) => importFile(e);
     $('#aPasteBtn').onclick = () => importText($('#aPaste').value);
@@ -275,6 +290,56 @@ export function afterRender(tab) {
       S = defaultShared(); save(); ensureSync(); rerender(); toast('Grupo borrado de este móvil');
     };
   }
+}
+
+async function inviteFromSettings() {
+  const email = $('#aInviteMail').value.trim();
+  const u = acct.getUser();
+  if (!/^\S+@\S+\.\S+$/.test(email)) return toast('Escribe un correo válido');
+  if (!u) return toast('Espera a que se conecte tu cuenta e inténtalo de nuevo');
+  if (!confirm(`Se creará una invitación para ${email} y el grupo pasará a ser privado. Hasta que acepte, su móvil no sincroniza. ¿Continuar?`)) return;
+  try {
+    await sync.inviteByEmail(S.groupId, u.uid, email);
+    toast('Invitación enviada. Dile que entre con ese correo (y lo verifique) y la acepte.', null, null, 9000);
+  } catch (err) { toast(err?.code === 'permission-denied' ? 'No tienes permiso sobre este grupo' : 'No se pudo invitar (¿hay conexión?)', null, null, 8000); }
+}
+
+async function loadInvites() {
+  const card = document.getElementById('gInvCard'), box = document.getElementById('gInvites');
+  const p = acct.getProfile();
+  if (!card || !acct.hasAccount() || !p?.email) return;
+  try {
+    const u = acct.getUser();
+    if (!u) return;
+    if (u.emailVerified === false) {
+      card.hidden = false;
+      box.innerHTML = '<p class="small warnmsg">Verifica tu correo para ver y aceptar invitaciones. Revisa tu bandeja y el spam.</p><div class="row"><button class="btn" id="gResend">Reenviar correo</button><button class="btn" id="gRecheck">Ya lo verifiqué</button></div>';
+      document.getElementById('gResend').onclick = async () => { try { await account.resendVerification(); toast('Correo enviado'); } catch (e) { toast(account.errMsg(e)); } };
+      document.getElementById('gRecheck').onclick = async () => { await account.refreshUser().catch(() => {}); rerender(); };
+      return;
+    }
+    const list = await sync.fetchInvites(p.email);
+    if (!list.length) { card.hidden = true; return; }
+    card.hidden = false;
+    box.innerHTML = list.map((g) => {
+      const from = (g.members || []).find((m) => m.id === g.creator)?.name || 'Tu pareja';
+      return `<div class="row" style="align-items:center"><span style="flex:1">Grupo de <b>${esc(from)}</b></span><button class="btn primary" data-accept="${esc(g.id)}">Unirme</button></div>`;
+    }).join('');
+    box.querySelectorAll('[data-accept]').forEach((b) => {
+      b.onclick = async () => {
+        const g = list.find((x) => x.id === b.dataset.accept);
+        const members = (g.members || []).map((m) => ({ id: String(m?.id || ''), name: String(m?.name || '').slice(0, 30) || '?' }));
+        const me = members.find((m) => m.id && m.id !== g.creator);
+        if (members.length !== 2 || !me) return toast('Invitación no válida');
+        try {
+          await sync.acceptInvite(g.id, acct.getUser().uid, p.email);
+          S = validateShared({ ...defaultShared(), groupId: g.id, members, meId: me.id });
+          save(); rerender(); ensureSync();
+          toast('Te uniste al grupo. Los gastos llegarán en unos segundos.', null, null, 8000);
+        } catch { toast('No se pudo aceptar la invitación (¿hay conexión?)', null, null, 8000); }
+      };
+    });
+  } catch { card.hidden = true; }
 }
 
 async function joinWithCode() {
@@ -294,7 +359,7 @@ async function joinWithCode() {
         toast('Listo. Tus gastos se están descargando de la nube.', null, null, 8000);
       };
     });
-  } catch (err) { toast(err.message === 'Código no válido' ? err.message : 'No se pudo comprobar el código (¿hay conexión?)', null, null, 8000); }
+  } catch (err) { toast(err?.code === 'permission-denied' ? 'Este grupo es privado: pídele que te invite con tu correo.' : err.message === 'Código no válido' ? err.message : 'No se pudo comprobar el código (¿hay conexión?)', null, null, 8000); }
 }
 
 // ---------- exportar / importar ----------

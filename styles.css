@@ -270,3 +270,10 @@ button,.item,.tabs button,.fab{touch-action:manipulation}
 details.adv>summary{cursor:pointer;font-weight:600;color:var(--acc);list-style:none}
 details.adv>summary::-webkit-details-marker{display:none}
 details.adv[open]>summary{margin-bottom:10px}
+
+/* ===== Cuenta ===== */
+.login{overflow-y:auto;justify-content:flex-start;padding-top:calc(48px + env(safe-area-inset-top))}
+.login form{background:var(--card);border-radius:var(--r);padding:4px 16px 16px;margin-top:6px}
+.login form label:first-of-type{margin-top:12px}
+.login .link{align-self:center;font-size:14px}
+.acct b{display:block;font-size:17px}.acct small{display:block;color:var(--mut);font-size:14px}

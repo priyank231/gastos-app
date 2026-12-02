@@ -4,7 +4,7 @@ import { eur } from './core.js';
 export const $ = (s, r = document) => r.querySelector(s);
 export const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 export const dec = (n) => String(n).replace('.', ',');
-export const APP_VERSION = '13';
+export const APP_VERSION = '14';
 export const icon = (name, cls = '') => `<svg class="ic ${cls}" aria-hidden="true"><use href="#i-${name}"/></svg>`;
 
 /** Círculo de color con la inicial (color estable según el nombre). */
@@ -112,6 +112,24 @@ export function setScanStatus(el, text, kind = '') {
   el.hidden = !text;
   el.textContent = text || '';
   el.className = `scan-status ${kind}`.trim();
+  if (text && (kind === 'ok' || kind === 'warn') && window.__lastOcr) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'link'; b.textContent = 'Ver texto leído';
+    b.onclick = showOcrText;
+    el.append(' ', b);
+  }
+}
+
+/** Muestra el texto crudo que leyó el OCR (para entender por qué falla un ticket). */
+function showOcrText() {
+  const d = document.createElement('dialog');
+  d.className = 'sheet';
+  d.innerHTML = '<div class="grab"></div><h2>Texto leído del ticket</h2><p class="small mut">Es lo que ve la app antes de interpretarlo. Si falla un ticket, copia esto.</p><textarea readonly rows="12"></textarea><div class="row"><button type="button" class="btn" data-copy>Copiar</button><button type="button" class="btn primary" data-close>Cerrar</button></div>';
+  d.querySelector('textarea').value = window.__lastOcr || '';
+  d.querySelector('[data-close]').onclick = () => { d.close(); d.remove(); };
+  d.querySelector('[data-copy]').onclick = async () => { try { await navigator.clipboard.writeText(window.__lastOcr || ''); toast('Copiado'); } catch { d.querySelector('textarea').select(); } };
+  document.body.append(d);
+  d.showModal();
 }
 
 /** Lee la foto y devuelve el resultado interpretado. Lanza Error si no se puede leer. */
@@ -119,6 +137,7 @@ export async function scanTicket(file, { categories, el }) {
   setScanStatus(el, 'Leyendo el ticket…', 'busy');
   const { readTicket } = await import('./ocr.js');
   const r = await readTicket(file, { categories, onStatus: (txt, pct) => setScanStatus(el, pct == null ? txt : `${txt} ${pct} %`, 'busy') });
+  window.__lastOcr = r.text;
   return r.parsed;
 }
 

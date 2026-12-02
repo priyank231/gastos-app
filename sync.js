@@ -1,31 +1,23 @@
 // Sincronización en tiempo real del modo COMPARTIDO con Firebase Firestore (carga perezosa).
-// Estructura: groups/{groupId} { members, creator } y groups/{groupId}/entries/{id} = movimiento.
+// Estructura: groups/{groupId} { members, creator, uids?, invited? } y groups/{groupId}/entries/{id} = movimiento.
+//  - Grupo "protegido": tiene `uids` (cuentas con acceso) e `invited` (correos invitados). Solo entran sus miembros.
+//  - Grupo antiguo (sin `uids`): se accede solo con su código, como en la versión 13.
 // La app sigue funcionando sin conexión: los datos viven en el móvil y esto solo los iguala.
-
-const SDK = 'https://www.gstatic.com/firebasejs/12.12.1/';
-// La apiKey web de Firebase NO es secreta: la protección real son las reglas de Firestore (ver README).
-export const FIREBASE_CONFIG = {
-  apiKey: 'AIzaSyCH__BgTsHWGGs0aUNXr_H-9NfDlcV4bgg',
-  authDomain: 'gastos-pareja-42b1f.firebaseapp.com',
-  projectId: 'gastos-pareja-42b1f',
-  storageBucket: 'gastos-pareja-42b1f.firebasestorage.app',
-  messagingSenderId: '501876211542',
-  appId: '1:501876211542:web:1ae473faa644b93f0020f7',
-};
+import { getFirestoreKit, getAuthKit } from './fb.js';
 
 let lib = null, db = null;
 async function load() {
   if (lib) return lib;
-  const [{ initializeApp }, fs] = await Promise.all([import(`${SDK}firebase-app.js`), import(`${SDK}firebase-firestore.js`)]);
-  db = fs.getFirestore(initializeApp(FIREBASE_CONFIG));
-  lib = fs;
+  const k = await getFirestoreKit();
+  db = k.db; lib = k.lib;
   return lib;
 }
 
 const okId = (id) => typeof id === 'string' && id.length > 0 && id.length <= 64 && !id.includes('/');
 const clean = (o) => JSON.parse(JSON.stringify(o));
+const mail = (e) => String(e || '').trim().toLowerCase();
 
-/** Datos del grupo (para unirse con un código). null si no existe. */
+/** Datos del grupo (para unirse con un código). null si no existe. Falla (permission-denied) si el grupo es protegido y no eres miembro. */
 export async function fetchGroup(groupId) {
   if (!okId(groupId)) return null;
   const { doc, getDoc } = await load();
@@ -33,17 +25,48 @@ export async function fetchGroup(groupId) {
   return snap.exists() ? snap.data() : null;
 }
 
-/** Crea el documento del grupo si aún no existe (así `creator` no se pisa entre móviles). */
-export async function ensureGroup(groupId, members, creator) {
+/** ¿El grupo es protegido (con cuentas)? true / false / null (no se pudo saber). */
+export async function isProtected(groupId) {
+  try { const g = await fetchGroup(groupId); return g ? Array.isArray(g.uids) : null; } catch { return null; }
+}
+
+/**
+ * Crea el documento del grupo si aún no existe (así `creator` no se pisa entre móviles).
+ * `extra`: { protect, invited } -> si protect, se crea ya protegido por cuentas con tu usuario actual.
+ */
+export async function ensureGroup(groupId, members, creator, extra = {}) {
   if (!okId(groupId)) return;
   const { doc, getDoc, setDoc } = await load();
   const ref = doc(db, 'groups', groupId);
-  if (!(await getDoc(ref)).exists()) await setDoc(ref, clean({ members, creator }));
+  if ((await getDoc(ref)).exists()) return;
+  const data = { members, creator };
+  const uid = extra.protect ? (await getAuthKit()).auth.currentUser?.uid : '';
+  if (uid) { data.uids = [uid]; data.invited = extra.invited ? [mail(extra.invited)] : []; }
+  await setDoc(ref, clean(data));
 }
 
 export async function pushMembers(groupId, members) {
   const { doc, setDoc } = await load();
   await setDoc(doc(db, 'groups', groupId), clean({ members }), { merge: true });
+}
+
+/** Protege el grupo (si era antiguo) y/o invita a un correo. Solo vale para el creador del grupo o sus miembros. */
+export async function inviteByEmail(groupId, uid, email) {
+  const { doc, updateDoc, arrayUnion } = await load();
+  await updateDoc(doc(db, 'groups', groupId), { uids: arrayUnion(uid), invited: arrayUnion(mail(email)) });
+}
+
+/** Invitaciones pendientes para este correo (grupos protegidos que lo tienen en `invited`). Exige correo verificado. */
+export async function fetchInvites(email) {
+  const { collection, query, where, getDocs } = await load();
+  const snap = await getDocs(query(collection(db, 'groups'), where('invited', 'array-contains', mail(email))));
+  return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+}
+
+/** Acepta una invitación: tu cuenta entra en `uids` y tu correo sale de `invited`. */
+export async function acceptInvite(groupId, uid, email) {
+  const { doc, updateDoc, arrayUnion, arrayRemove } = await load();
+  await updateDoc(doc(db, 'groups', groupId), { uids: arrayUnion(uid), invited: arrayRemove(mail(email)) });
 }
 
 /**
@@ -64,7 +87,7 @@ export async function pushEntries(groupId, entries) {
 }
 
 /**
- * Escucha cambios remotos. onEntries(array de objetos crudos), onMembers(array), onStatus('ok'|'error').
+ * Escucha cambios remotos. onEntries(array de objetos crudos), onMembers(array), onStatus('ok'|'cache'|'error').
  * Devuelve una función para parar.
  */
 export async function listen(groupId, { onEntries, onMembers, onStatus }) {

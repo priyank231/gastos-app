@@ -63,6 +63,22 @@
   <symbol id="i-file" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 13h6M9 17h6"/></symbol>
 </svg>
 
+<div id="login" class="chooser login" hidden>
+  <img class="logo" src="icon.svg" alt="" width="76" height="76">
+  <h1>Gastos</h1>
+  <p class="sub" id="lgSub"></p>
+  <form id="lgForm" novalidate>
+    <label id="lgNameL">Tu nombre<input id="lgName" maxlength="30" autocomplete="name" placeholder="Ej. Priyank"></label>
+    <label>Correo<input id="lgEmail" type="email" inputmode="email" autocomplete="email" autocapitalize="off" placeholder="tu@correo.com"></label>
+    <label>Contraseña<input id="lgPass" type="password" minlength="6" autocomplete="current-password" placeholder="Mínimo 6 caracteres"></label>
+    <p class="error" id="lgErr" role="alert" hidden></p>
+    <div class="row"><button class="btn primary" id="lgGo" type="submit">Crear cuenta</button></div>
+  </form>
+  <button class="link" id="lgToggle" type="button"></button>
+  <button class="link" id="lgReset" type="button">He olvidado la contraseña</button>
+  <button class="link" id="lgLocal" type="button" style="color:var(--mut);text-decoration:none">Continuar sin cuenta (solo en este móvil)</button>
+</div>
+
 <div id="chooser" class="chooser" hidden>
   <img class="logo" src="icon.svg" alt="" width="76" height="76">
   <h1>Gastos</h1>

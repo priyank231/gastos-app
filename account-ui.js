@@ -1,0 +1,220 @@
+// Cuenta de usuario: pantalla de acceso (una sola vez), tarjeta de Ajustes y copia en la nube del modo INDIVIDUAL.
+// Los datos siguen guardándose primero en el móvil (funciona sin conexión); la nube los copia y los iguala entre móviles.
+import { $, esc, toast } from './ui.js';
+import * as acc from './account.js';
+import * as cloud from './cloud.js';
+
+const K = { profile: 'gastos.profile', owner: 'gastos.owner', localAt: 'gastos.local.at', syncAt: 'gastos.cloud.sync', last: 'gastos.cloud.last' };
+const get = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
+const put = (k, v) => { try { localStorage.setItem(k, String(v)); } catch { /* opcional */ } };
+const del = (k) => { try { localStorage.removeItem(k); } catch { /* opcional */ } };
+const num = (k) => Number(get(k)) || 0;
+const readProfile = () => { try { return JSON.parse(get(K.profile)) || null; } catch { return null; } };
+
+let profile = readProfile();           // { uid, name, email } | { local: true, name } | null
+let user = null;                       // usuario de Firebase (null si no hay sesión o aún no se ha restaurado)
+let ctx = { render() {}, getData: () => ({}), setData() {}, hasData: () => false, wipe() {}, onSignedIn() {} };
+let mode = 'signup';
+let status = 'off', unwatch = null, upTimer = 0, uploading = false, lastUploadAt = 0, busyDownload = false;
+const STATUS = { off: 'Sin conexión con la nube', connecting: 'Conectando…', ok: 'Guardado en la nube ✓', error: 'No se pudo conectar. Se reintentará solo.' };
+
+export const locked = () => !profile;
+export const getProfile = () => profile;
+export const getUser = () => user;
+export const isLocal = () => !!profile?.local;
+export const hasAccount = () => !!profile && !profile.local;
+
+function setStatus(s) {
+  status = s;
+  if (s === 'ok') put(K.last, Date.now());
+  const el = document.getElementById('acStatus');
+  if (el) el.textContent = statusLabel();
+}
+function statusLabel() {
+  const last = num(K.last);
+  const when = status === 'ok' && last ? ` · ${new Date(last).toLocaleString('es-ES', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}` : '';
+  return STATUS[status] + when;
+}
+
+export function init(c) {
+  ctx = { ...ctx, ...c };
+  bindGate();
+  acc.onUser(onAuth).catch(() => setStatus('error'));
+}
+
+// ---------- sesión ----------
+async function onAuth(u) {
+  user = u;
+  if (!u) {
+    stopWatch();
+    if (profile && !profile.local) {       // la sesión caducó o se cerró desde otro sitio
+      const email = profile.email;
+      profile = null; del(K.profile);
+      mode = 'signin'; ctx.render(); drawGate(email, 'Vuelve a entrar para continuar.');
+    }
+    return;
+  }
+  if (profile && !profile.local && profile.uid === u.uid) {      // sesión restaurada al abrir la app
+    ctx.onSignedIn?.();
+    startCloud();
+  }
+}
+
+function setProfile(u, fallbackName) {
+  profile = { uid: u.uid, name: u.displayName || fallbackName || (u.email || '').split('@')[0] || 'Yo', email: u.email || '' };
+  put(K.profile, JSON.stringify(profile));
+  if (!get(K.owner)) put(K.owner, u.uid);
+}
+
+// ---------- pantalla de acceso ----------
+function drawGate(email, note) {
+  const signup = mode === 'signup';
+  $('#lgSub').textContent = signup ? 'Crea tu cuenta (solo la primera vez) para guardar tus datos y no perderlos.' : 'Entra con tu cuenta para recuperar tus datos.';
+  $('#lgNameL').hidden = !signup;
+  $('#lgName').required = signup;
+  $('#lgPass').autocomplete = signup ? 'new-password' : 'current-password';
+  $('#lgGo').textContent = signup ? 'Crear cuenta' : 'Entrar';
+  $('#lgToggle').textContent = signup ? 'Ya tengo cuenta · Entrar' : 'No tengo cuenta · Crear una';
+  $('#lgReset').hidden = signup;
+  if (email) $('#lgEmail').value = email;
+  const err = $('#lgErr');
+  err.hidden = !note;
+  err.textContent = note || '';
+}
+const gateError = (msg) => { const e = $('#lgErr'); e.hidden = false; e.textContent = msg; e.className = 'error'; };
+
+function bindGate() {
+  $('#lgToggle').onclick = () => { mode = mode === 'signup' ? 'signin' : 'signup'; drawGate(); };
+  $('#lgLocal').onclick = () => {
+    if (!confirm('Sin cuenta, tus datos solo estarán en este móvil: si lo pierdes o cambias, se pierden. Puedes crear la cuenta más tarde en Ajustes. ¿Continuar sin cuenta?')) return;
+    profile = { local: true, name: 'Yo' }; put(K.profile, JSON.stringify(profile)); ctx.render();
+  };
+  $('#lgReset').onclick = async () => {
+    const email = $('#lgEmail').value.trim();
+    if (!email) return gateError('Escribe tu correo y vuelve a pulsar.');
+    try { await acc.resetPassword(email); toast('Te hemos enviado un correo para cambiar la contraseña.', null, null, 8000); } catch (err) { gateError(acc.errMsg(err)); }
+  };
+  $('#lgForm').onsubmit = async (ev) => {
+    ev.preventDefault();
+    const name = $('#lgName').value.trim().slice(0, 30), email = $('#lgEmail').value.trim(), pass = $('#lgPass').value;
+    const btn = $('#lgGo');
+    btn.disabled = true;
+    try {
+      if (mode === 'signup' && !name) throw Object.assign(new Error('name'), { code: 'name' });
+      const u = mode === 'signup' ? await acc.signUp(name, email, pass) : await acc.signIn(email, pass);
+      const owner = get(K.owner);
+      if (owner && owner !== u.uid) {                      // este móvil tenía datos de otra cuenta
+        if (!confirm('Este móvil tiene datos de otra cuenta. Si continúas se borrarán de AQUÍ (siguen guardados en la nube de esa cuenta). ¿Continuar?')) {
+          await acc.signOut(); return;
+        }
+        ctx.wipe(); del(K.localAt); del(K.syncAt); del(K.owner);
+      }
+      user = u;
+      setProfile(u, name);
+      $('#lgPass').value = '';
+      ctx.render();
+      ctx.onSignedIn?.();
+      startCloud();
+      if (mode === 'signup') toast('Cuenta creada. Te hemos enviado un correo para verificarla.', null, null, 9000);
+    } catch (err) {
+      gateError(err.code === 'name' ? 'Escribe tu nombre.' : acc.errMsg(err));
+    } finally { btn.disabled = false; }
+  };
+  drawGate();
+}
+
+// ---------- tarjeta de Ajustes ----------
+export function accountCard() {
+  if (!profile) return '';
+  if (profile.local) {
+    return `<section class="card set"><h2>Cuenta</h2>
+      <p class="small mut">Estás sin cuenta: tus datos solo están en este móvil. Con una cuenta se guardan en la nube y los recuperas en otro móvil.</p>
+      <div class="row"><button class="btn primary" id="acLogin">Crear cuenta o entrar</button></div></section>`;
+  }
+  const unverified = user && user.emailVerified === false;
+  return `<section class="card set"><h2>Cuenta</h2>
+    <div class="acct"><b>${esc(profile.name)}</b><small>${esc(profile.email)}</small></div>
+    <div class="small" id="acStatus" role="status" style="margin-top:8px">${esc(statusLabel())}</div>
+    ${unverified ? `<p class="small warnmsg" style="margin:10px 0 0">Falta verificar tu correo (lo necesitas para aceptar invitaciones). Revisa tu bandeja y la carpeta de spam.</p>
+      <div class="row"><button class="btn" id="acResend">Reenviar correo</button><button class="btn" id="acCheck">Ya lo verifiqué</button></div>` : ''}
+    <div class="row"><button class="btn danger" id="acOut">Cerrar sesión</button></div></section>`;
+}
+
+export function bindAccount() {
+  const on = (id, fn) => { const el = document.getElementById(id); if (el) el.onclick = fn; };
+  on('acLogin', () => { profile = null; del(K.profile); mode = 'signup'; ctx.render(); drawGate(); });
+  on('acResend', async () => { try { await acc.resendVerification(); toast('Correo enviado'); } catch (err) { toast(acc.errMsg(err)); } });
+  on('acCheck', async () => {
+    try { user = (await acc.refreshUser()) || user; toast(user?.emailVerified ? 'Correo verificado ✓' : 'Todavía no aparece verificado'); ctx.render(); } catch (err) { toast(acc.errMsg(err)); }
+  });
+  on('acOut', async () => {
+    if (!confirm('¿Cerrar sesión? Tus datos quedan guardados en la nube y en este móvil; para verlos tendrás que volver a entrar.')) return;
+    try { await uploadNow(); } catch { /* se intenta, pero no bloquea salir */ }
+    stopWatch();
+    await acc.signOut().catch(() => {});
+    profile = null; user = null; del(K.profile);
+    mode = 'signin'; ctx.render(); drawGate();
+  });
+}
+
+// ---------- copia en la nube del modo individual ----------
+export function touch() {                // lo llama la app tras cada guardado local
+  put(K.localAt, Date.now());
+  if (!hasAccount() || !user) return;
+  clearTimeout(upTimer);
+  upTimer = setTimeout(() => upload().catch(() => setStatus('error')), 2500);
+}
+
+async function upload() {
+  if (!user || !hasAccount() || uploading) { if (uploading) touch(); return; }
+  uploading = true;
+  const at = num(K.localAt) || Date.now();
+  lastUploadAt = at;
+  try {
+    await cloud.upload(user.uid, JSON.stringify(ctx.getData()), at);
+    put(K.syncAt, at);
+    setStatus('ok');
+  } finally { uploading = false; }
+}
+const uploadNow = async () => { clearTimeout(upTimer); if (user && hasAccount() && num(K.localAt) > num(K.syncAt)) await upload(); };
+
+async function download(meta) {
+  busyDownload = true;
+  try {
+    const json = await cloud.download(user.uid, meta.n);
+    ctx.setData(JSON.parse(json));
+    put(K.syncAt, meta.updated); put(K.localAt, meta.updated);
+    setStatus('ok');
+  } finally { busyDownload = false; }
+}
+
+function stopWatch() { try { unwatch?.(); } catch { /* nada */ } unwatch = null; }
+
+async function startCloud() {
+  if (!user || !hasAccount()) return;
+  setStatus('connecting');
+  try {
+    const meta = await cloud.getMeta(user.uid);
+    const localAt = num(K.localAt), syncAt = num(K.syncAt);
+    if (!meta) {
+      await upload();                                         // primera vez de esta cuenta: se sube lo de este móvil
+    } else if (meta.updated > syncAt) {
+      const neverSynced = syncAt === 0 && localAt === 0 && ctx.hasData();
+      if (localAt > syncAt || neverSynced) {
+        const useCloud = confirm('Hay datos en este móvil y también en la nube de tu cuenta.\n\nAceptar: usar los de la nube (se sustituyen los de este móvil).\nCancelar: quedarte con los de este móvil y subirlos a la nube.');
+        if (!useCloud) { put(K.localAt, Date.now()); await upload(); }
+        else await download(meta);
+      } else await download(meta);
+    } else if (localAt > syncAt) await upload();
+    else setStatus('ok');
+    stopWatch();
+    unwatch = await cloud.watch(user.uid, (m) => {
+      if (!m || busyDownload || uploading || m.updated === lastUploadAt) return;
+      if (m.updated > num(K.syncAt) && num(K.localAt) <= num(K.syncAt)) download(m).catch(() => setStatus('error'));
+    }, () => setStatus('error'));
+  } catch { setStatus('error'); }
+}
+
+const retry = () => { if (user && hasAccount() && status !== 'ok') startCloud(); };
+window.addEventListener('online', retry);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') retry(); });

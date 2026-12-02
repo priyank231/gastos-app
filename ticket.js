@@ -50,10 +50,19 @@ export function findAmount(lines) {
     score.set(k, cur);
   };
   const clean = (raw) => norm(raw).replace(IVA_INC, ' ');
-  let tender = 0, change = 0;
+  let tender = 0, change = 0, itemSum = 0, items = 0;
 
   for (let i = 0; i < lines.length; i++) {
     const raw = lines[i], l = clean(raw);
+    // lineas de articulo: "1 BOC CARNE 4,50" / "2 AGUA 0,90 1,80" -> suma de importes
+    if (/^\s*\d{1,3}\s+\S/.test(raw) && !TOTAL_RE.test(l) && !NOT_TOTAL_RE.test(l) && !PAY_RE.test(l) && !COUNT_RE.test(l)) {
+      const iv = moneyIn(raw);
+      if (iv.length && /\d[.,]\d{2}\s*(?:€|eur\w*)?\s*$/i.test(raw)) { itemSum += iv[iv.length - 1]; items++; }
+    }
+    // fila final de impuestos: "TOTAL  base  cuota" -> base + cuota = total pagado
+    const recentTax = lines.slice(Math.max(0, i - 6), i).some((x) => /iva|base|cuota|impuesto/.test(norm(x)));
+    const taxTotalRow = /^\s*total/.test(l) && recentTax && moneyIn(raw).length === 2;
+    if (taxTotalRow) { const tv = moneyIn(raw); add(Math.round((tv[0] + tv[1]) * 100) / 100, 3, true); continue; }
     const bad = NOT_TOTAL_RE.test(l) || COUNT_RE.test(l);
     // fila de impuestos: base + cuota = total
     const vals = moneyIn(raw);
@@ -71,6 +80,14 @@ export function findAmount(lines) {
     }
   }
   if (change > 0 && tender > change) add(Math.round((tender - change) * 100) / 100, 2, false);
+  if (items >= 2) add(Math.round(itemSum * 100) / 100, 2, false);          // la suma de los articulos debe dar el total
+  // El OCR a veces pierde la coma del total en letra grande ("1680"): se acepta con poco peso en lineas de total/tarjeta
+  for (const raw of lines) {
+    const l = clean(raw);
+    if (!(TOTAL_RE.test(l) || PAY_RE.test(l)) || NOT_TOTAL_RE.test(l) || COUNT_RE.test(l) || moneyIn(raw).length) continue;
+    const m = raw.replace(PCT, ' ').match(/(?:^|\s)(\d{3,5})\s*(?:€|eur\w*)?\s*$/i);
+    if (m) add(Number(m[1]) / 100, 1, false);
+  }
   const cashPaid = change > 0;
   for (const raw of lines) {
     const l = clean(raw);
@@ -158,6 +175,6 @@ export function parseTicket(text, { categories = [], today = new Date() } = {}) 
   return {
     amount: a.value, amountSure: a.sure, date: findDate(String(text), today), place,
     category: guessCategory(`${place} ${lines.slice(0, 6).join(' ')}`, categories),
-    empty: a.value === null && !place,
+    empty: a.value === null && !place, raw: String(text),
   };
 }

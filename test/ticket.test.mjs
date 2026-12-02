@@ -113,3 +113,44 @@ test('importe: sin TOTAL no elige el IVA ni el cambio aunque sean mayores', () =
 test('importe: varios TOTAL, gana el apoyado por el pago con tarjeta', () => {
   assert.equal(findAmount(['TOTAL SIN DTO 45,00', 'TOTAL 40,00', 'TARJETA 40,00']).value, 40);
 });
+
+const MERCA2 = `MERCADONA, S.A.
+A-46103834
+CR CARDENAL VTE. ENRIQUE Y TARANCON, 1
+12530 BORRIANA/BURRIANA
+01/12/2026 14:09 OP:0655732
+FACTURA SIMPLIFICADA: 3730-019-688292
+Descripción P. Unit Imp.(€)
+1 BOC CARNE CON TOMATE 4,50
+2 AGUA SIN GAS FRIO 0,90 1,80
+1 YAKISOBA 4,50
+1 +PROTEINAS COCO 1,50
+1 MAC BOLOÑESA 4,50`;
+const TAIL = `IVA BASE IMPONIBLE (€) CUOTA (€)
+4% 1,44 0,06
+10% 13,91 1,39
+TOTAL 15,35 1,45
+TARJ. BANCARIA: **** **** **** 3148
+Importe: 16,80 € MASTERCARD`;
+
+test('ticket Mercadona real: total completo', () => {
+  assert.equal(parseTicket(`${MERCA2}\nTOTAL (€) 16,80\nTARJETA BANCARIA 16,80\n${TAIL}`, { today: new Date(2026, 11, 2) }).amount, 16.8);
+});
+
+test('ticket Mercadona: si el OCR pierde la linea TOTAL, salen 16,80 por suma de articulos y fila de impuestos (no 4,50)', () => {
+  const r = parseTicket(`${MERCA2}\n${TAIL}`, { today: new Date(2026, 11, 2) });
+  assert.equal(r.amount, 16.8);
+});
+
+test('ticket Mercadona: solo articulos y la fila TOTAL de impuestos', () => {
+  const r = parseTicket(`${MERCA2}\nIVA 4% 1,44 0,06\nTOTAL 15,35 1,45`, { today: new Date(2026, 11, 2) });
+  assert.equal(r.amount, 16.8);
+});
+
+test('ticket: el OCR pierde la coma del total ("1680")', () => {
+  assert.equal(findAmount(['1 PAN 4,50', '1 LECHE 12,30', 'TOTAL (€) 1680']).value, 16.8);
+});
+
+test('ticket: solo articulos sin nada mas, suma en vez del mayor', () => {
+  assert.equal(findAmount(['1 BOC 4,50', '2 AGUA 0,90 1,80', '1 YAKISOBA 4,50']).value, 10.8);
+});

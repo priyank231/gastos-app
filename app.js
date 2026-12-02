@@ -5,6 +5,7 @@ import { putPhoto, getPhoto, blobToDataURL, dataURLToBlob } from './photos.js';
 import { $, esc, dec, banner, toast, deliver, h2, icon, avatar, APP_VERSION, updateApp, autoReadOn, setAutoRead,
   setScanStatus, scanTicket, describeScan } from './ui.js';
 import * as shared from './shared-ui.js';
+import * as acct from './account-ui.js';
 import * as imp from './import-ui.js';
 import { PERIODS, XLSX_MIME, periodBounds, allDates, buildMovements, buildSummary, periodCSV, toXlsx } from './exportxl.js';
 
@@ -41,10 +42,11 @@ function load() {
   }
   return defaultData();
 }
-function save() {
+function persist() {
   try { localStorage.setItem(KEY, JSON.stringify(data)); }
   catch { banner('No se puede guardar en este navegador (modo privado o sin espacio). Exporta una copia en Ajustes.'); }
 }
+function save() { persist(); acct.touch(); }                  // cada cambio también se copia a la nube de la cuenta
 try { navigator.storage?.persist?.(); } catch { /* opcional */ }
 
 const catNames = () => {
@@ -61,8 +63,10 @@ const inCurrentMonth = () => cur.y === t0.getFullYear() && cur.m === t0.getMonth
 let appMode = 'choose';              // choose | ind | shared (se pregunta en cada apertura)
 
 function render() {
-  const choosing = appMode === 'choose';
-  $('#chooser').hidden = !choosing;
+  const locked = acct.locked();                               // sin cuenta ni "usar sin cuenta": solo se ve el acceso
+  $('#login').hidden = !locked;
+  const choosing = appMode === 'choose' || locked;
+  $('#chooser').hidden = !(appMode === 'choose' && !locked);
   for (const sel of ['.top', '.modebar', 'main', '.tabs']) document.querySelector(sel).hidden = choosing;
   if (choosing) { $('#fab').hidden = true; return; }
   const sh = appMode === 'shared';
@@ -184,6 +188,7 @@ function viewHist() {
 }
 
 function viewAjustes() {
+  const account = acct.accountCard();
   const cats = data.categories.map((c, i) => `<div class="cat-edit">
     <input class="cname" data-cname="${i}" maxlength="40" aria-label="Nombre de la categoría" value="${esc(c.name)}">
     <input class="cbud" data-cat="${i}" inputmode="decimal" aria-label="Presupuesto mensual de ${esc(c.name)}" value="${dec(c.budget)}">
@@ -192,7 +197,7 @@ function viewAjustes() {
   const pays = data.payments.map((p) => `<button class="item" data-pay="${esc(p.id)}"><span>${avatar(p.category)}<span><span class="t">${esc(p.name)}</span><small>${esc(p.category)} · ${MONTHS[p.month - 1]} ${p.year}${p.repeat ? ' (cada año)' : ''} · ${spreadLabel(p.spread)}</small></span></span><b>${eur(p.amount)}</b></button>`).join('');
   const goals = data.goals.map((g) => `<div class="budget-row"><span>${esc(g.name)} <button class="link" data-delgoal="${esc(g.id)}">quitar</button></span>
     <input data-goal="${esc(g.id)}" inputmode="decimal" aria-label="Meta de ${esc(g.name)}" placeholder="meta €" value="${g.target ? dec(g.target) : ''}"></div>`).join('');
-  return `<section class="card set"><h2>Plan mensual</h2>
+  return `${account}<section class="card set"><h2>Plan mensual</h2>
     <label>Sueldo / ingreso neto mensual (€)<input id="sIncome" inputmode="decimal" value="${data.income ? dec(data.income) : ''}"></label>
     <label>Inversión mensual (€) · se resta del libre<input id="sInvest" inputmode="decimal" value="${data.investment ? dec(data.investment) : ''}"></label>
     ${h2('Categorías y presupuesto mensual', 'Escribe encima del nombre para renombrar una categoría (se actualiza en todos sus gastos) o cambia su presupuesto. El icono de la papelera la borra: sus gastos se mueven a la categoría que elijas, no se pierde ninguno. Todo se guarda al escribir.', 'margin-top:18px')}${cats}
@@ -232,6 +237,7 @@ function viewAjustes() {
 }
 
 function bindAjustes() {
+  acct.bindAccount();
   const num = (el) => { const t = el.value.trim(); if (t === '') return 0; const n = Number(t.replace(',', '.')); return Number.isFinite(n) && n >= 0 ? round2(n) : null; };
   // Los importes se guardan MIENTRAS se escribe (en iPhone un campo puede no avisar de su cambio al tocar otra pestaña).
   const bindNum = (el, apply) => {
@@ -691,6 +697,14 @@ document.addEventListener('click', (e) => {
   if (e.target.closest('#updateApp')) updateApp();
 });
 shared.init({ render });
+acct.init({
+  render,
+  getData: () => data,
+  hasData: () => data.expenses.length + data.incomes.length + data.investments.length + data.contributions.length + data.payments.length > 0,
+  setData: (obj) => { data = validateBackup(obj); persist(); render(); },     // viene de la nube: se guarda sin volver a subirlo
+  wipe: () => { data = defaultData(); persist(); shared.setState({}); },
+  onSignedIn: () => { shared.kickSync(); render(); },
+});
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});
 render();
