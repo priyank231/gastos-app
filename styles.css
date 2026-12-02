@@ -247,3 +247,34 @@ dialog h2{font-size:20px;font-weight:700}
 .fold summary:active{opacity:.6}
 .fold-body{background:var(--soft)}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+/* ===== Comportamiento de app (no de web): solo scroll vertical, sin zoom ni arrastre lateral ===== */
+html,body{overflow-x:hidden;overscroll-behavior-x:none;touch-action:pan-y;-webkit-text-size-adjust:100%;-webkit-touch-callout:none}
+body{-webkit-user-select:none;user-select:none}
+input,textarea,select,[contenteditable]{-webkit-user-select:text;user-select:text;font-size:16px!important;touch-action:manipulation}
+textarea{font-size:16px!important}
+.mv-ctl select,.cat-edit input,.budget-row input{font-size:16px!important}
+main,.card,.item,dialog.sheet form{min-width:0;max-width:100%}
+dialog.sheet{overflow-x:hidden;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y}
+.chips{max-width:100%}
+img,svg,canvas{max-width:100%}
+button,.item,.tabs button,.fab{touch-action:manipulation}
+
+/* ===== Dashboard: evolución y categorías plegables ===== */
+.trend{width:100%;height:auto;display:block}
+.tr-base{stroke:var(--line);stroke-width:1}
+.tr-pace{stroke:var(--mut);stroke-width:1.5;stroke-dasharray:4 4;opacity:.7}
+.tr-line{fill:none;stroke:var(--acc);stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round}
+.tr-area{fill:var(--acc-soft);stroke:none}
+.tr-leg{display:flex;gap:16px;flex-wrap:wrap;font-size:12px;color:var(--mut);margin-top:6px}
+.tr-leg .d{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--acc);margin-right:6px;vertical-align:-1px}
+.tr-leg .d.pace{background:transparent;border:1.5px dashed var(--mut)}
+.fold summary{padding:2px 0}
+.fold[open]{background:transparent}
+.fold-body{margin:10px 0 2px 46px;padding:2px 12px;border-radius:10px}
+.fold-body .mrow{font-size:15px}
+.fold-body .mrow span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-right:10px}
+.fold-more{font-size:12px;color:var(--mut);padding:6px 0 8px}
+details.adv>summary{cursor:pointer;font-weight:600;color:var(--acc);list-style:none}
+details.adv>summary::-webkit-details-marker{display:none}
+details.adv[open]>summary{margin-bottom:10px}

@@ -46,15 +46,21 @@ export async function pushMembers(groupId, members) {
   await setDoc(doc(db, 'groups', groupId), clean({ members }), { merge: true });
 }
 
-/** Sube movimientos (en lotes de 400). Lanza error si falla; el llamador reintenta más tarde. */
+/**
+ * Sube movimientos uno a uno. Las reglas rechazan (permission-denied) una versión más antigua que la de la nube:
+ * eso cuenta como "ya sincronizado" (la versión nueva llegará por la escucha). Devuelve los ids resueltos.
+ * Cualquier otro fallo (red, reglas sin publicar) se relanza para reintentar más tarde.
+ */
 export async function pushEntries(groupId, entries) {
-  const { doc, writeBatch } = await load();
+  const { doc, setDoc } = await load();
   const list = entries.filter((e) => okId(e.id));
-  for (let i = 0; i < list.length; i += 400) {
-    const batch = writeBatch(db);
-    for (const e of list.slice(i, i + 400)) batch.set(doc(db, 'groups', groupId, 'entries', e.id), clean(e));
-    await batch.commit();
-  }
+  const done = [];
+  let fatal = null;
+  await Promise.all(list.map((e) => setDoc(doc(db, 'groups', groupId, 'entries', e.id), clean(e))
+    .then(() => done.push(e.id))
+    .catch((err) => { if (err?.code === 'permission-denied') done.push(e.id); else fatal = err; })));
+  if (fatal && !done.length) throw fatal;
+  return done;
 }
 
 /**
@@ -66,7 +72,7 @@ export async function listen(groupId, { onEntries, onMembers, onStatus }) {
   const stopE = onSnapshot(collection(db, 'groups', groupId, 'entries'), (snap) => {
     const rows = snap.docChanges().filter((c) => c.type !== 'removed').map((c) => c.doc.data());
     onStatus(snap.metadata.fromCache && !snap.metadata.hasPendingWrites ? 'cache' : 'ok');
-    if (rows.length) onEntries(rows);
+    onEntries(rows);                         // también vacío: avisa de que ya llegó el primer estado de la nube
   }, () => onStatus('error'));
   const stopG = onSnapshot(doc(db, 'groups', groupId), (snap) => {
     const m = snap.exists() ? snap.data().members : null;

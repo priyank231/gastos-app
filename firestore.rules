@@ -11,10 +11,16 @@ service cloud.firestore {
       match /entries/{eid} {
         allow get, list: if true;
         allow delete: if false;   // los borrados son marcas (deleted: true)
-        allow create, update: if request.resource.data.id == eid
-                              && request.resource.data.amount is number
-                              && request.resource.data.amount > 0
-                              && request.resource.data.amount <= 100000;
+        allow create: if request.resource.data.id == eid
+                      && request.resource.data.amount is number
+                      && request.resource.data.amount > 0
+                      && request.resource.data.amount <= 100000;
+        // ultima edicion gana: una copia antigua (p. ej. una copia de seguridad) no pisa lo mas nuevo
+        allow update: if request.resource.data.id == eid
+                      && request.resource.data.amount is number
+                      && request.resource.data.amount > 0
+                      && request.resource.data.amount <= 100000
+                      && request.resource.data.updated >= resource.data.updated;
       }
     }
   }

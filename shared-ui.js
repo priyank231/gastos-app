@@ -40,7 +40,7 @@ function save() {
 const PUSHED_KEY = 'gastos.sync.pushed';           // id -> `updated` ya subido
 let pushed = (() => { try { return JSON.parse(localStorage.getItem(PUSHED_KEY)) || {}; } catch { return {}; } })();
 const savePushed = () => { try { localStorage.setItem(PUSHED_KEY, JSON.stringify(pushed)); } catch { /* opcional */ } };
-let syncGroup = '', stopSync = null, syncStatus = 'off', pushTimer = 0, pushing = false, dirty = false, membersPushed = '';
+let syncGroup = '', synced = false, stopSync = null, syncStatus = 'off', pushTimer = 0, pushing = false, dirty = false, membersPushed = '';
 const STATUS = { off: 'Sin sincronizar', connecting: 'Conectando…', ok: 'Sincronizado ✓', cache: 'Sin conexión: se enviará al volver',
   error: 'No se pudo conectar. Se reintentará solo.' };
 const syncLabel = () => STATUS[syncStatus];
@@ -56,7 +56,7 @@ function schedulePush() {
   pushTimer = setTimeout(flushPush, 500);
 }
 async function flushPush() {
-  if (!syncGroup) return;
+  if (!syncGroup || !synced) return;       // antes de subir, esperamos a ver lo que ya hay en la nube
   if (pushing) { dirty = true; return; }
   const gid = syncGroup;
   const todo = S.entries.filter((e) => pushed[e.id] !== e.updated);
@@ -65,15 +65,17 @@ async function flushPush() {
   pushing = true; dirty = false;
   try {
     if (mem !== membersPushed) { await sync.pushMembers(gid, S.members); membersPushed = mem; }
-    if (todo.length) { await sync.pushEntries(gid, todo); for (const [id, u] of sent) pushed[id] = u; savePushed(); }
+    if (todo.length) { const ok = new Set(await sync.pushEntries(gid, todo)); for (const [id, u] of sent) if (ok.has(id)) pushed[id] = u; savePushed(); }
     if (syncStatus !== 'cache') setSyncStatus('ok');
   } catch { setSyncStatus('error'); }
   finally { pushing = false; if (dirty) schedulePush(); }
 }
 
 function onRemoteEntries(rows) {
+  const first = !synced;
+  synced = true;
   const incoming = rows.map((r) => normEntry(r, S.members.map((m) => m.id))).filter(Boolean);
-  if (!incoming.length) return;
+  if (!incoming.length) { if (first) flushPush(); return; }
   const m = mergeEntries(S.entries, incoming);
   const byId = new Map(m.entries.map((e) => [e.id, e]));
   for (const e of incoming) if (byId.get(e.id).updated === e.updated) pushed[e.id] = e.updated;   // ya está en la nube
@@ -83,7 +85,7 @@ function onRemoteEntries(rows) {
     try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { /* opcional */ }
     rerender();
   }
-  schedulePush();                                    // por si lo local es más nuevo
+  if (first) flushPush(); else schedulePush();       // por si lo local es más nuevo
 }
 // Solo se adopta el nombre de la pareja (el mío lo manda mi móvil); evita pisar lo que estás escribiendo.
 function onRemoteMembers(ms) {
@@ -99,7 +101,7 @@ export async function ensureSync() {
   if (gid === syncGroup && (stopSync || !gid)) return;
   stopSync?.(); stopSync = null;
   if (syncGroup !== gid && (!gid || syncGroup)) { pushed = {}; savePushed(); }
-  syncGroup = gid;
+  syncGroup = gid; synced = false;
   if (!gid) { setSyncStatus('off'); return; }
   setSyncStatus('connecting');
   try {
@@ -108,7 +110,6 @@ export async function ensureSync() {
       onStatus: (s) => { if (syncGroup === gid) setSyncStatus(s); } });
     if (syncGroup !== gid) { stop(); return; }
     stopSync = stop;
-    flushPush();
   } catch { if (syncGroup === gid) setSyncStatus('error'); }
 }
 const retrySync = () => {
@@ -158,9 +159,9 @@ function setupView() {
   <section class="card set">${h2('O unirte con el código', 'Si tu pareja ya creó el grupo, pídele el código (Ajustes → Sincronización) y pégalo aquí. No crees otro grupo: os saldría cada uno por su lado.')}
     <label>Código del grupo<input id="gCode" autocapitalize="off" autocomplete="off" placeholder="Pega el código"></label>
     <div class="row"><button class="btn primary" id="gJoinCode">Unirme con el código</button></div></section>
-  <section class="card set">${h2('O unirte con su archivo', 'Alternativa sin conexión: abre el archivo que te mande tu pareja (pestaña Saldo → Enviar para fusionar) o pega el texto copiado.')}
+  <details class="card adv"><summary>Avanzado: unirme con un archivo</summary><p class="small mut">Solo si no funciona el código (Ajustes → Avanzado de tu pareja).</p>
     <input type="file" id="gJoin" accept="${FILE_ACCEPT}">
-    ${pasteBox('gPaste', 'gPasteBtn', 'Unirme con el texto')}</section>`;
+    ${pasteBox('gPaste', 'gPasteBtn', 'Unirme con el texto')}</details>`;
 }
 
 const chips = (items, on) => items.map(([v, l]) => `<button type="button" class="chip${on === v ? ' on' : ''}" data-v="${esc(v)}" aria-pressed="${on === v}">${esc(l)}</button>`).join('');
@@ -183,11 +184,7 @@ function saldoView() {
         <div class="kpi"><span>Tu parte</span><b>${eur(st.myShare)}</b></div>
         <div class="kpi"><span>Pagaste tú</span><b>${eur(st.paidMe)}</b></div>
         <div class="kpi"><span>Pagó ${esc(partner.name)}</span><b>${eur(st.paidPartner)}</b></div>
-      </div><div class="small mut" style="margin-top:10px">${st.count} gasto(s) en el periodo</div></section>
-    <section class="card set">${h2(`Exportar ${esc(title())}`, '<b>Enviar para fusionar</b>: archivo que tu pareja abre en su app para recibir tus gastos (con fotos si lo marcas). Si no puede abrir archivos, usa <b>Copiar texto</b> y pégalo en un mensaje (sin fotos). <b>CSV</b>: registro con fechas y local para Excel.')}
-      <label class="check"><input type="checkbox" id="gPhotos" checked> Incluir fotos de tickets</label>
-      <div class="row"><button class="btn primary" id="gExpJson">${icon('share')}Enviar para fusionar</button></div>
-      <div class="row"><button class="btn" id="gExpCsv">CSV (Excel)</button><button class="btn" id="gExpCopy">Copiar texto</button></div></section>`;
+      </div><div class="small mut" style="margin-top:10px">${st.count} gasto(s) en el periodo</div></section>`;
 }
 
 function listView() {
@@ -210,9 +207,15 @@ function ajustesView() {
       <div class="small" id="syncState" role="status">${esc(syncLabel())}</div>
       <label>Código del grupo<input id="aCode" readonly value="${esc(S.groupId)}"></label>
       <div class="row"><button class="btn" id="aCopyCode">Copiar código</button></div></section>
-    <section class="card set">${h2('Recibir de tu pareja (por archivo)', 'Abre el archivo que te mande o pega el texto que te copió. Se fusiona: los movimientos nuevos se añaden, los editados se actualizan y no se duplica nada. En iPhone, si el archivo llega por WhatsApp, guárdalo antes en la app Archivos y elígelo desde aquí.')}
+    <details class="card adv"><summary>Avanzado: copia manual sin Firebase</summary>
+      <p class="small mut">Por si algún día cambia el servidor o no hay conexión. Con la sincronización activa no hace falta.</p>
+      <h2>Enviar a tu pareja (todo)</h2>
+      <label class="check"><input type="checkbox" id="gPhotos" checked> Incluir fotos de tickets</label>
+      <div class="row"><button class="btn primary" id="gExpJson">${icon('share')}Enviar para fusionar</button></div>
+      <div class="row"><button class="btn" id="gExpCsv">CSV (Excel)</button><button class="btn" id="gExpCopy">Copiar texto</button></div>
+      <h2 style="margin-top:20px">Recibir de tu pareja</h2>
       <input type="file" id="aImport" accept="${FILE_ACCEPT}">
-      ${pasteBox('aPaste', 'aPasteBtn', 'Fusionar texto pegado')}</section>
+      ${pasteBox('aPaste', 'aPasteBtn', 'Fusionar texto pegado')}</details>
     <section class="card set">${h2('Lectura de tickets', 'Al añadir una foto de un ticket, la app intenta leer importe, fecha y local y rellena el formulario para que lo revises. La foto se lee en tu móvil y no se envía a ningún sitio. La primera vez descarga el lector (unos 7 MB) y necesita conexión. Es una ayuda: a veces se equivoca.')}
       <label class="check"><input type="checkbox" id="aAuto" ${autoReadOn() ? 'checked' : ''}> Leer automáticamente al añadir la foto</label></section>
     <section class="card set">${h2('Zona de riesgo', 'Borra los gastos compartidos de ESTE móvil (no los de tu pareja). Exporta antes si quieres conservarlos.')}
@@ -247,12 +250,7 @@ export function afterRender(tab) {
     $('#gPasteBtn').onclick = () => importText($('#gPaste').value);
     return;
   }
-  if (tab === 'mes') {
-    $('#gSettle').onclick = () => openForm(null, true);
-    $('#gExpJson').onclick = exportJson;
-    $('#gExpCsv').onclick = exportCsv;
-    $('#gExpCopy').onclick = exportCopy;
-  }
+  if (tab === 'mes') $('#gSettle').onclick = () => openForm(null, true);
   if (tab === 'ajustes') {
     const rename = () => {
       const me = S.members.find((m) => m.id === S.meId), p = partnerOf(S);
@@ -261,6 +259,9 @@ export function afterRender(tab) {
       save();
     };
     for (const id of ['aMe', 'aPartner']) { $(`#${id}`).addEventListener('input', rename); $(`#${id}`).addEventListener('change', rename); }
+    $('#gExpJson').onclick = exportJson;
+    $('#gExpCsv').onclick = exportCsv;
+    $('#gExpCopy').onclick = exportCopy;
     $('#aCopyCode').onclick = async () => toast(await copyText(S.groupId) ? 'Código copiado' : 'No se pudo copiar: selecciónalo y cópialo a mano');
     $('#aImport').onchange = (e) => importFile(e);
     $('#aPasteBtn').onclick = () => importText($('#aPaste').value);
@@ -290,8 +291,8 @@ async function joinWithCode() {
 
 // ---------- exportar / importar ----------
 async function buildExport(withPhotos) {
-  const r = range();
-  const entries = S.entries.filter((e) => !r || (e.date >= r.from && e.date <= r.to));
+  const r = null;                       // la copia manual siempre lleva todo
+  const entries = S.entries;
   const photos = {};
   if (withPhotos) {
     for (const e of entries) {
@@ -306,12 +307,12 @@ async function buildExport(withPhotos) {
 async function exportJson() {
   try {
     const exp = await buildExport($('#gPhotos').checked);
-    const res = await deliver(`gastos-compartidos-${periodLabelFile()}.json`, JSON.stringify(exp), 'application/json');
+    const res = await deliver('gastos-compartidos-todo.json', JSON.stringify(exp), 'application/json');
     if (res !== 'cancelled') toast(res === 'shared' ? 'Listo. Tu pareja lo abre en Ajustes → Recibir.' : 'Archivo descargado (busca en Descargas / Archivos).', null, null, 8000);
   } catch { toast('No se pudo exportar'); }
 }
 async function exportCsv() {
-  const res = await deliver(`gastos-compartidos-${periodLabelFile()}.csv`, sharedCSV(S, periodEntries(S, range())), 'text/csv');
+  const res = await deliver('gastos-compartidos-todo.csv', sharedCSV(S, periodEntries(S, null)), 'text/csv');
   if (res !== 'cancelled') toast(res === 'shared' ? 'CSV enviado' : 'CSV descargado (busca en Descargas / Archivos)');
 }
 async function exportCopy() {

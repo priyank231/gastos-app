@@ -111,6 +111,28 @@ function goalsCard() {
   return `<section class="card"><h2>Objetivos de ahorro</h2>${rows}</section>`;
 }
 
+/** Gasto acumulado del mes frente al ritmo lineal del presupuesto. */
+function trendCard(s) {
+  if (!s.spent && !s.budget) return '';
+  const dim = daysInMonth(cur.y, cur.m), prefix = `${cur.y}-${pad(cur.m)}`;
+  const upto = inCurrentMonth() ? t0.getDate() : dim;
+  const perDay = Array(dim + 1).fill(0);
+  for (const e of data.expenses) if (e.date.startsWith(prefix)) perDay[Number(e.date.slice(8, 10))] += e.amount;
+  let acc = 0;
+  const pts = [];
+  for (let d = 1; d <= upto; d++) { acc += perDay[d]; pts.push(acc); }
+  const max = Math.max(s.budget, acc, 1) * 1.08, W = 320, H = 120;
+  const px = (d) => 6 + ((d - 1) / (dim - 1 || 1)) * (W - 12);
+  const py = (v) => H - 8 - (v / max) * (H - 22);
+  const line = pts.map((v, i) => `${i ? 'L' : 'M'}${px(i + 1).toFixed(1)} ${py(v).toFixed(1)}`).join('');
+  const area = `${line}L${px(upto).toFixed(1)} ${H - 8}L${px(1).toFixed(1)} ${H - 8}Z`;
+  const pace = s.budget > 0 ? `<line class="tr-pace" x1="${px(1).toFixed(1)}" y1="${py(0).toFixed(1)}" x2="${px(dim).toFixed(1)}" y2="${py(s.budget).toFixed(1)}"/>` : '';
+  return `<section class="card"><h2>Evolución del mes</h2>
+    <svg class="trend" viewBox="0 0 ${W} ${H}" role="img" aria-label="Gasto acumulado del mes frente al ritmo del presupuesto">
+      <line class="tr-base" x1="6" y1="${H - 8}" x2="${W - 6}" y2="${H - 8}"/>${pace}<path class="tr-area" d="${area}"/><path class="tr-line" d="${line}"/></svg>
+    <div class="tr-leg"><span><i class="d"></i>Gastado hasta hoy</span>${s.budget > 0 ? '<span><i class="d pace"></i>Ritmo del presupuesto</span>' : ''}</div></section>`;
+}
+
 function viewMes() {
   const shareNow = data.includeShared ? shared.myMonthShare(cur.y, cur.m) : 0;
   const s = monthSummary(data, cur.y, cur.m, localISO(), { extra: shareNow > 0 ? [{ name: 'Compartido (mi parte)', amount: shareNow }] : [] });
@@ -135,8 +157,8 @@ function viewMes() {
       : `<span class="mut small">queda ${eur(r.remaining)}</span>`;
     const main = `<div class="row1">${avatar(r.name)}<div class="meta"><div class="head"><span>${esc(r.name)}</span><span class="num">${eur(r.spent)}${r.extra ? '' : ` <span class="mut">/ ${eur(r.budget)}</span>`}</span></div>
       ${r.extra ? '' : `<div class="bar ${bc}" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(p)}" aria-label="${esc(r.name)}"><i style="width:${p}%"></i></div>`}${note}</div></div>`;
-    // "Otros": plegado (solo total); al tocar se despliega el detalle de cada gasto
-    if (!r.extra && r.name.trim().toLowerCase() === 'otros' && r.spent > 0) {
+    // Cada categoría con gasto: plegada (solo total); al tocar se despliega el detalle de cada gasto
+    if (!r.extra && r.spent > 0) {
       const items = data.expenses.filter((e) => e.category === r.name && e.date.startsWith(`${cur.y}-${pad(cur.m)}`))
         .sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id))
         .map((e) => `<div class="mrow"><span>${esc(e.date.slice(8, 10))}/${esc(e.date.slice(5, 7))} · ${esc(e.concept || 'Sin concepto')}</span><b>${eur(e.amount)}</b></div>`).join('');
@@ -157,7 +179,7 @@ function viewMes() {
       <div class="kpi"><span>${s.daysLeft > 0 ? `Por día (${s.daysLeft} días)` : 'Días restantes'}</span><b>${s.daysLeft > 0 ? eur(s.daily) : '0'}</b></div>
       <div class="kpi"><span>Libre tras plan e inversión</span><b>${data.income ? eur(s.free) : '-'}</b></div>
     </div></section>
-  ${savingsCard(s)}${goalsCard()}
+  ${trendCard(s)}${savingsCard(s)}${goalsCard()}
   <section class="card"><h2>Por categoría</h2>${rows || `<div class="empty">${icon('chart')}<br>Sin categorías todavía.</div>`}</section>`;
 }
 
