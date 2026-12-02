@@ -137,24 +137,49 @@ export function accountCard() {
     <div class="small" id="acStatus" role="status" style="margin-top:8px">${esc(statusLabel())}</div>
     ${unverified ? `<p class="small warnmsg" style="margin:10px 0 0">Falta verificar tu correo (lo necesitas para aceptar invitaciones). Revisa tu bandeja y la carpeta de spam.</p>
       <div class="row"><button class="btn" id="acResend">Reenviar correo</button><button class="btn" id="acCheck">Ya lo verifiqué</button></div>` : ''}
-    <div class="row"><button class="btn danger" id="acOut">Cerrar sesión</button></div></section>`;
+    <div class="row"><button class="btn" id="acSwitch">Entrar con otra cuenta</button><button class="btn danger" id="acOut">Cerrar sesión</button></div></section>`;
 }
 
 export function bindAccount() {
   const on = (id, fn) => { const el = document.getElementById(id); if (el) el.onclick = fn; };
-  on('acLogin', () => { profile = null; del(K.profile); mode = 'signup'; ctx.render(); drawGate(); });
+  on('acLogin', () => goLogin('signup'));
   on('acResend', async () => { try { await acc.resendVerification(); toast('Correo enviado'); } catch (err) { toast(acc.errMsg(err)); } });
   on('acCheck', async () => {
     try { user = (await acc.refreshUser()) || user; toast(user?.emailVerified ? 'Correo verificado ✓' : 'Todavía no aparece verificado'); ctx.render(); } catch (err) { toast(acc.errMsg(err)); }
   });
-  on('acOut', async () => {
-    if (!confirm('¿Cerrar sesión? Tus datos quedan guardados en la nube y en este móvil; para verlos tendrás que volver a entrar.')) return;
-    try { await uploadNow(); } catch { /* se intenta, pero no bloquea salir */ }
-    stopWatch();
-    await acc.signOut().catch(() => {});
-    profile = null; user = null; del(K.profile);
-    mode = 'signin'; ctx.render(); drawGate();
-  });
+  on('acOut', () => doSignOut(false));
+  on('acSwitch', () => doSignOut(true));
+}
+
+/** Va a la pantalla de acceso (crear cuenta o entrar). */
+function goLogin(m) { profile = null; del(K.profile); mode = m; ctx.render(); drawGate(); }
+
+/** Cierra la sesión (si había cuenta) y muestra el acceso. `switching`: viene de "Entrar con otra cuenta". */
+async function doSignOut(switching) {
+  const msg = switching
+    ? '¿Entrar con otra cuenta? Se cierra la sesión actual. Tus datos quedan guardados en la nube y en este móvil.'
+    : '¿Cerrar sesión? Tus datos quedan guardados en la nube y en este móvil; para verlos tendrás que volver a entrar.';
+  if (!confirm(msg)) return;
+  try { await uploadNow(); } catch { /* se intenta, pero no bloquea salir */ }
+  stopWatch();
+  await acc.signOut().catch(() => {});
+  profile = null; user = null; del(K.profile);
+  mode = 'signin'; ctx.render(); drawGate();
+}
+
+/** Cuenta en la pantalla de inicio (la primera que se ve): quién eres y cerrar sesión / cambiar de cuenta. */
+export function drawChooserAccount() {
+  const el = document.getElementById('chAcct');
+  if (!el) return;
+  if (!profile) { el.replaceChildren(); return; }
+  el.innerHTML = profile.local
+    ? '<span class="small mut">Sin cuenta · datos solo en este móvil</span><div class="chrow"><button class="link" id="chLogin">Crear cuenta</button><button class="link" id="chEnter">Entrar</button></div>'
+    : `<span class="small mut">${esc(profile.name)} · ${esc(profile.email)}</span><div class="chrow"><button class="link" id="chOut">Cerrar sesión</button><button class="link" id="chSwitch">Entrar con otra cuenta</button></div>`;
+  const on = (id, fn) => { const b = document.getElementById(id); if (b) b.onclick = fn; };
+  on('chLogin', () => goLogin('signup'));
+  on('chEnter', () => goLogin('signin'));
+  on('chOut', () => doSignOut(false));
+  on('chSwitch', () => doSignOut(true));
 }
 
 // ---------- copia en la nube del modo individual ----------

@@ -67,6 +67,7 @@ function render() {
   $('#login').hidden = !locked;
   const choosing = appMode === 'choose' || locked;
   $('#chooser').hidden = !(appMode === 'choose' && !locked);
+  if (appMode === 'choose' && !locked) acct.drawChooserAccount();
   for (const sel of ['.top', '.modebar', 'main', '.tabs']) document.querySelector(sel).hidden = choosing;
   if (choosing) { $('#fab').hidden = true; return; }
   const sh = appMode === 'shared';

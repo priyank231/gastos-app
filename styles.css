@@ -277,3 +277,5 @@ details.adv[open]>summary{margin-bottom:10px}
 .login form label:first-of-type{margin-top:12px}
 .login .link{align-self:center;font-size:14px}
 .acct b{display:block;font-size:17px}.acct small{display:block;color:var(--mut);font-size:14px}
+.chacct{align-self:center;text-align:center;margin-top:4px}
+.chacct .chrow{display:flex;gap:18px;justify-content:center}
