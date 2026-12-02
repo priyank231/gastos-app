@@ -5,7 +5,8 @@ const SCREENS = {
   'ind:mes': ['Resumen del mes', [
     'El círculo es tu presupuesto del mes. Cada color es una categoría y su tamaño, lo que has gastado en ella. Lo que queda libre es lo que te sobra.',
     'Toca una categoría para ver sus gastos del mes. Si su barra se pone roja, te has pasado.',
-    'Cambia de mes con las flechas de arriba. El botón + añade un gasto, un ingreso extra o una aportación.',
+    'Cambia de mes con las flechas de arriba. El botón + añade un gasto, un ingreso extra, una aportación o un gran gasto.',
+    'Un gran gasto (seguro, vacaciones…) se reparte en los meses que elijas: aparece en su tarjeta «Grandes gastos» y cuenta en tu presupuesto cada mes.',
   ]],
   'ind:hist': ['Historial', [
     'Todos tus movimientos del mes, agrupados por día con el total gastado.',

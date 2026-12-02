@@ -2,7 +2,7 @@
 
 export const MONTHS = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto',
   'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
-export const SPREADS = [12, 6, 1];            // meses en los que se reparte un gran pago
+export const SPREADS = [1, 2, 3, 6, 12];       // plazos rápidos de un gran gasto (se puede elegir otro número de 1 a 60)
 
 const fmt = new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR', maximumFractionDigits: 2 });
 export const eur = (n) => fmt.format(Number.isFinite(n) ? n : 0);
@@ -60,13 +60,18 @@ export function parsePlan(rows, startYear = new Date().getFullYear()) {
   return { categories, payments };
 }
 
-/** Parte del gran pago `p` que toca apartar en el mes (y, m). Ventana: los `spread` meses que terminan en el mes de pago. */
+/**
+ * Parte del gran gasto `p` que toca contar en el mes (y, m).
+ *  - dir 'before' (por defecto): ahorrar antes. Ventana: los `spread` meses que terminan en el mes del pago.
+ *  - dir 'after': ya pagado, repartir después. Ventana: los `spread` meses que empiezan en el mes del pago.
+ */
 export function paymentShare(p, y, m) {
   const idx = y * 12 + (m - 1);
   const last = p.repeat ? y + 1 : p.year;
+  const after = p.dir === 'after';
   for (let py = p.year; py <= last; py++) {
     const off = idx - (py * 12 + (p.month - 1));
-    if (off <= 0 && off > -p.spread) return p.amount / p.spread;
+    if (after ? (off >= 0 && off < p.spread) : (off <= 0 && off > -p.spread)) return p.amount / p.spread;
   }
   return 0;
 }
@@ -328,7 +333,8 @@ export function validateBackup(obj) {
   d.payments = rawPayments.filter((p) => p && typeof p.name === 'string' && Number(p.month) >= 1 && Number(p.month) <= 12)
     .map((p) => ({ id: String(p.id || uid()), name: p.name.slice(0, 60), category: String(p.category || 'Otros').slice(0, 40),
       amount: round2(Number(p.amount) || 0), month: Number(p.month), year: Number(p.year) || new Date().getFullYear(),
-      spread: SPREADS.includes(Number(p.spread)) ? Number(p.spread) : 1, repeat: !!p.repeat }));
+      spread: Number.isInteger(Number(p.spread)) && Number(p.spread) >= 1 && Number(p.spread) <= 60 ? Number(p.spread) : 1,
+      dir: p.dir === 'after' ? 'after' : 'before', repeat: !!p.repeat }));
   d.expenses = obj.expenses.filter((e) => e && isDate(e.date) && Number(e.amount) > 0)
     .map((e) => ({ id: String(e.id || uid()), date: e.date, amount: round2(Number(e.amount)),
       category: String(e.category || 'Otros').slice(0, 40), concept: String(e.concept || '').slice(0, 80) }));

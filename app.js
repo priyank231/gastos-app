@@ -1,4 +1,4 @@
-import { MONTHS, SPREADS, eur, round2, pad, uid, localISO, defaultData, parseAmount, parsePlan, monthSummary,
+import { MONTHS, SPREADS, paymentShare, eur, round2, pad, uid, localISO, defaultData, parseAmount, parsePlan, monthSummary,
   savingsStats, goalTotals, movementsCSV, parseMovementsCSV, applyMovements, renameCategory, deleteCategory, categoryUse, validateBackup, daysInMonth } from './core.js';
 import { buildBackup, parseBackup, describeBackup } from './backup.js';
 import { putPhoto, getPhoto, blobToDataURL, dataURLToBlob } from './photos.js';
@@ -26,7 +26,7 @@ let editing = null;                   // id del elemento que se edita
 let chosen = '';                      // categoría u objetivo elegido en el formulario
 let touched = { date: false, cat: false };
 let scanToken = 0;
-let payEditing = null, payCat = '', paySpread = 12;
+let payEditing = null, payCat = '', paySpread = 6, payDir = 'after', payCustom = false;
 
 // ---------- persistencia ----------
 function load() {
@@ -157,6 +157,17 @@ function goalsCard() {
   return `<section class="card">${h2('Objetivos de ahorro', 'Dinero que apartas para un objetivo (un viaje, por ejemplo). Añade aportaciones con el botón + y fija la meta en Ajustes.')}${rows}</section>`;
 }
 
+/** Grandes gastos: los que afectan al mes que miras, con su cuota mensual, y acceso rápido para añadir uno. */
+function bigCard() {
+  const all = data.payments.map((p) => ({ p, share: paymentShare(p, cur.y, cur.m) }));
+  const active = all.filter((x) => x.share > 0);
+  const row = ({ p, share }) => `<button class="item" data-pay="${esc(p.id)}"><span>${avatar(p.category)}<span><span class="t">${esc(p.name)}</span><small>${esc(p.category)} · ${MONTHS[p.month - 1].slice(0, 3)} ${p.year} · ${spreadLabel(p.spread)} · ${p.dir === 'after' ? 'repartido después' : 'ahorrado antes'}${p.repeat ? ' · cada año' : ''}</small></span></span><b>${share > 0 ? `${eur(share)}/mes` : eur(p.amount)}</b></button>`;
+  return `<section class="card">${h2('Grandes gastos', 'Un pago grande (seguro, vacaciones, un electrodoméstico…) repartido en los meses que elijas, para no notar el golpe. «Repartir después»: ya lo pagaste y lo cuentas en cuotas mensuales desde ese mes. «Ahorrar antes»: lo vas apartando los meses anteriores al pago. Toca uno para editarlo o borrarlo.')}
+    ${active.length ? active.map(row).join('') : '<p class="small mut" style="margin:0 0 4px">Ningún gran gasto cuenta en este mes.</p>'}
+    <div class="row"><button class="btn primary" data-act="addpay">${icon('plus')}Añadir gran gasto</button></div>
+    ${all.length > active.length ? `<details class="adv" style="margin-top:12px"><summary>Ver todos (${all.length})</summary>${all.map(row).join('')}</details>` : ''}</section>`;
+}
+
 function viewMes() {
   const shareNow = data.includeShared ? shared.myMonthShare(cur.y, cur.m) : 0;
   const s = monthSummary(data, cur.y, cur.m, localISO(), { extra: shareNow > 0 ? [{ name: 'Compartido (mi parte)', amount: shareNow }] : [] });
@@ -213,7 +224,7 @@ function viewMes() {
       <div class="kpi" style="--th:185"><span>${s.daysLeft > 0 ? `Por día (${s.daysLeft} días)` : 'Días restantes'}</span><b>${s.daysLeft > 0 ? eur(s.daily) : '0'}</b></div>
       <div class="kpi" style="--th:145"><span>Libre tras plan e inversión</span><b>${data.income ? eur(s.free) : '-'}</b></div>
     </div></section>
-  ${savingsCard(s)}${goalsCard()}
+  ${savingsCard(s)}${goalsCard()}${bigCard()}
   <section class="card">${h2('Por categoría', 'Cada barra compara lo gastado con el presupuesto de la categoría. Toca una categoría con gasto para ver sus movimientos del mes. Si la barra se pone roja, te has pasado.')}${rows || `<div class="empty">${icon('chart')}<br>Sin categorías todavía.</div>`}</section>`;
 }
 
@@ -250,7 +261,6 @@ function viewAjustes() {
     <input class="cbud" data-cat="${i}" inputmode="decimal" aria-label="Presupuesto mensual de ${esc(c.name)}" value="${dec(c.budget)}">
     <button class="icon-btn sm" data-delcat="${i}" aria-label="Borrar ${esc(c.name)}"><svg class="ic"><use href="#i-trash"/></svg></button></div>`).join('');
   const budgetTotal = round2(data.categories.reduce((a, c) => a + c.budget, 0));
-  const pays = data.payments.map((p) => `<button class="item" data-pay="${esc(p.id)}"><span>${avatar(p.category)}<span><span class="t">${esc(p.name)}</span><small>${esc(p.category)} · ${MONTHS[p.month - 1]} ${p.year}${p.repeat ? ' (cada año)' : ''} · ${spreadLabel(p.spread)}</small></span></span><b>${eur(p.amount)}</b></button>`).join('');
   const goals = data.goals.map((g) => `<div class="budget-row"><span>${esc(g.name)} <button class="link" data-delgoal="${esc(g.id)}">quitar</button></span>
     <input data-goal="${esc(g.id)}" inputmode="decimal" aria-label="Meta de ${esc(g.name)}" placeholder="meta €" value="${g.target ? dec(g.target) : ''}"></div>`).join('');
   return `${account}<section class="card set"><h2>Plan mensual</h2>
@@ -259,9 +269,6 @@ function viewAjustes() {
     ${h2('Categorías y presupuesto mensual', 'Escribe encima del nombre para renombrar una categoría (se actualiza en todos sus gastos) o cambia su presupuesto. El icono de la papelera la borra: sus gastos se mueven a la categoría que elijas, no se pierde ninguno. Todo se guarda al escribir.', 'margin-top:18px')}${cats}
     ${data.categories.length ? `<div class="total-line"><span>Presupuesto total al mes</span><b>${eur(budgetTotal)}</b></div>` : ''}
     <div class="row"><input id="sNewCat" placeholder="Nueva categoría" maxlength="40"><button class="btn" id="sAddCat">Añadir</button></div></section>
-  <section class="card set">${h2('Grandes pagos', 'Seguro, ITV, vacaciones... Elige si se reparte en 12 meses, en 6 o solo en el mes del pago.')}
-    ${pays}
-    <div class="row"><button class="btn primary" id="sAddPay">Añadir gran pago</button></div></section>
   <section class="card set">${h2('Objetivos de ahorro', 'Por ejemplo "Viaje". Las aportaciones se añaden con el botón + (pestaña Aportación).')}
     ${goals}
     <div class="row"><input id="sNewGoal" placeholder="Nuevo objetivo (ej. Viaje)" maxlength="40"><button class="btn" id="sAddGoal">Añadir</button></div></section>
@@ -340,8 +347,6 @@ function bindAjustes() {
     if (data.goals.some((g) => g.name.toLowerCase() === name.toLowerCase())) return toast('Ese objetivo ya existe');
     data.goals.push({ id: uid(), name, target: 0 }); save(); render();
   };
-  $('#sAddPay').onclick = () => openPay();
-  document.querySelectorAll('[data-pay]').forEach((el) => { el.onclick = () => openPay(el.dataset.pay); });
   $('#sXlsx').onchange = importExcel;
   $('#sFull').onclick = exportFull;
   const syncPeriod = () => { const k = $('#xPeriod').value; $('#xMonthL').hidden = k !== 'month'; $('#xYearL').hidden = k !== 'year'; };
@@ -576,6 +581,7 @@ function refreshForm() {
 
 document.querySelectorAll('#modes button').forEach((b) => {
   b.onclick = () => {
+    if (b.dataset.mode === 'big') { dlg.close(); openPay(); return; }       // el gran gasto tiene su propia hoja
     mode = b.dataset.mode;
     if (mode === 'goal' && data.goals.length === 0) { data.goals.push({ id: uid(), name: 'Viaje', target: 0 }); save(); }
     if (mode === 'expense') chosen = catNames()[0];
@@ -656,14 +662,17 @@ $('#pMonth').replaceChildren(...MONTHS.map((n, i) => Object.assign(document.crea
 function openPay(id = null) {
   payEditing = id;
   const p = id ? data.payments.find((x) => x.id === id) : null;
-  $('#payTitle').textContent = p ? 'Editar gran pago' : 'Nuevo gran pago';
+  $('#payTitle').textContent = p ? 'Editar gran gasto' : 'Nuevo gran gasto';
   $('#pName').value = p ? p.name : '';
   $('#pAmount').value = p ? dec(p.amount) : '';
   $('#pMonth').value = String(p ? p.month : t0.getMonth() + 1);
   $('#pYear').value = String(p ? p.year : t0.getFullYear());
   $('#pRepeat').checked = p ? p.repeat : false;
   payCat = p ? p.category : catNames()[0];
-  paySpread = p ? p.spread : 12;
+  paySpread = p ? p.spread : 6;
+  payDir = p ? (p.dir === 'after' ? 'after' : 'before') : 'after';
+  payCustom = !SPREADS.includes(paySpread);
+  $('#pCustom').value = String(paySpread);
   $('#pDelete').hidden = !p;
   $('#pError').hidden = true;
   drawPay();
@@ -680,21 +689,34 @@ function drawPay() {
     return b;
   });
   $('#pCats').replaceChildren(...mk(catNames().map((n) => [n, n]), (v) => v === payCat, (v) => { payCat = v; }));
-  $('#pSpreads').replaceChildren(...mk(SPREADS.map((n) => [n, spreadLabel(n)]), (v) => v === paySpread, (v) => { paySpread = v; }));
+  const isCustom = payCustom || !SPREADS.includes(paySpread);
+  const spreadItems = [...SPREADS.map((n) => [n, n === 1 ? '1 mes' : `${n} meses`]), ['custom', 'Otro…']];
+  $('#pSpreads').replaceChildren(...mk(spreadItems, (v) => (v === 'custom' ? isCustom : !isCustom && v === paySpread), (v) => {
+    if (v === 'custom') { payCustom = true; if (paySpread < 2) paySpread = 2; $('#pCustom').value = String(paySpread); } else { payCustom = false; paySpread = v; }
+  }));
+  $('#pCustomL').hidden = !isCustom;
+  $('#pDir').replaceChildren(...mk([['after', 'Repartir después'], ['before', 'Ahorrar antes']], (v) => v === payDir, (v) => { payDir = v; }));
+  $('#pDirNote').textContent = payDir === 'after'
+    ? 'Ya lo pagaste (o lo pagas ahora): se cuenta en cuotas mensuales desde el mes del pago.'
+    : 'Lo pagarás en esa fecha: vas apartando una parte cada mes anterior al pago.';
   const a = parseAmount($('#pAmount').value);
   const m = Number($('#pMonth').value), y = Number($('#pYear').value);
   let txt = '';
   if (a && m && y) {
-    if (paySpread === 1) txt = `Se cuenta ${eur(a)} entero en ${MONTHS[m - 1]} ${y}.`;
-    else {
-      const idx = y * 12 + (m - 1) - (paySpread - 1);
-      const sm = (idx % 12) + 1, sy = Math.floor(idx / 12);
-      txt = `Apartas ${eur(a / paySpread)} al mes durante ${paySpread} meses (de ${monthLabel(sy, sm)} a ${monthLabel(y, m)}) y el mes del pago ya está cubierto.`;
+    const n = paySpread;
+    if (n === 1) txt = `Se cuenta ${eur(a)} entero en ${MONTHS[m - 1]} ${y}.`;
+    else if (payDir === 'after') {
+      const end = y * 12 + (m - 1) + (n - 1);
+      txt = `Cuenta ${eur(a / n)} al mes durante ${n} meses (de ${monthLabel(y, m)} a ${monthLabel(Math.floor(end / 12), (end % 12) + 1)}).`;
+    } else {
+      const idx = y * 12 + (m - 1) - (n - 1);
+      txt = `Apartas ${eur(a / n)} al mes durante ${n} meses (de ${monthLabel(Math.floor(idx / 12), (idx % 12) + 1)} a ${monthLabel(y, m)}) y el mes del pago ya está cubierto.`;
     }
   }
   $('#pPreview').textContent = txt;
 }
 ['pAmount', 'pMonth', 'pYear'].forEach((id) => $(`#${id}`).addEventListener('input', drawPay));
+$('#pCustom').addEventListener('input', () => { const n = Math.round(Number($('#pCustom').value)); if (n >= 1 && n <= 60) { paySpread = n; drawPay(); } });
 
 $('#payForm').addEventListener('submit', (ev) => {
   ev.preventDefault();
@@ -705,10 +727,11 @@ $('#payForm').addEventListener('submit', (ev) => {
   if (!name) return err('Escribe qué es el pago.');
   if (amount === null) return err('Escribe un importe válido (mayor que 0).');
   if (!(year >= 2020 && year <= 2100)) return err('Año no válido.');
-  const item = { name: name.slice(0, 60), category: payCat, amount, month, year, spread: paySpread, repeat: $('#pRepeat').checked };
+  if (!(paySpread >= 1 && paySpread <= 60)) return err('Elige entre 1 y 60 meses.');
+  const item = { name: name.slice(0, 60), category: payCat, amount, month, year, spread: paySpread, dir: payDir, repeat: $('#pRepeat').checked };
   if (payEditing) Object.assign(data.payments.find((x) => x.id === payEditing), item);
   else data.payments.push({ id: uid(), ...item });
-  save(); dlgPay.close(); render(); toast('Gran pago guardado');
+  save(); dlgPay.close(); render(); toast('Gran gasto guardado');
 });
 $('#pCancel').onclick = () => dlgPay.close();
 $('#pDelete').onclick = () => {
@@ -716,13 +739,16 @@ $('#pDelete').onclick = () => {
   if (i < 0) return;
   const [gone] = data.payments.splice(i, 1);
   save(); dlgPay.close(); render();
-  toast('Gran pago borrado', 'Deshacer', () => { data.payments.push(gone); save(); render(); });
+  toast('Gran gasto borrado', 'Deshacer', () => { data.payments.push(gone); save(); render(); });
 };
 
 // ---------- navegación ----------
 $('#fab').onclick = () => (appMode === 'shared' ? shared.openAdd() : openForm('expense'));
 $('#view').addEventListener('click', (e) => {
   if (e.target.closest('[data-act=import]')) { $('#impFile').click(); return; }
+  const payBtn = e.target.closest('[data-pay]');
+  if (payBtn) { openPay(payBtn.dataset.pay); return; }
+  if (e.target.closest('[data-act=addpay]')) { openPay(); return; }
   const it = e.target.closest('.item[data-type]');
   if (!it) return;
   if (it.dataset.type === 'invest') {

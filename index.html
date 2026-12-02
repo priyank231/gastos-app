@@ -164,6 +164,7 @@
       <button type="button" role="tab" data-mode="expense">Gasto</button>
       <button type="button" role="tab" data-mode="income">Ingreso extra</button>
       <button type="button" role="tab" data-mode="goal">Aportación</button>
+      <button type="button" role="tab" data-mode="big">Gran gasto</button>
     </div>
     <h2 id="dlgTitle">Nuevo gasto</h2>
     <div id="scanWrap" class="scan">
@@ -201,7 +202,8 @@
 <dialog id="dlgPay" class="sheet">
   <form id="payForm" autocomplete="off">
     <div class="grab" aria-hidden="true"></div>
-    <h2 id="payTitle">Gran pago</h2>
+    <h2 id="payTitle">Gran gasto</h2>
+    <p class="small mut" style="margin:0 0 4px">Un pago grande (seguro, vacaciones, un electrodoméstico…) que quieres repartir en varios meses para no notar el golpe.</p>
     <label>Qué es
       <input id="pName" maxlength="60" placeholder="Ej. seguro del coche" required>
     </label>
@@ -210,14 +212,17 @@
     </label>
     <fieldset><legend>Categoría</legend><div id="pCats" class="chips" role="radiogroup"></div></fieldset>
     <div class="grid2">
-      <label>Mes del pago
+      <label>Mes en que lo pagas
         <select id="pMonth"></select>
       </label>
       <label>Año
         <input id="pYear" type="number" min="2020" max="2100" required>
       </label>
     </div>
-    <fieldset><legend>Cómo lo repartes</legend><div id="pSpreads" class="chips" role="radiogroup"></div></fieldset>
+    <fieldset><legend>¿En cuántos meses lo repartes?</legend><div id="pSpreads" class="chips" role="radiogroup"></div></fieldset>
+    <label id="pCustomL" hidden>Número de meses (1 a 60)<input id="pCustom" type="number" inputmode="numeric" min="1" max="60"></label>
+    <fieldset><legend>¿Cuándo se reparte?</legend><div id="pDir" class="chips" role="radiogroup"></div></fieldset>
+    <p id="pDirNote" class="preview"></p>
     <label class="check"><input type="checkbox" id="pRepeat"> Se repite cada año</label>
     <p id="pPreview" class="preview"></p>
     <p id="pError" class="error" role="alert" hidden></p>
