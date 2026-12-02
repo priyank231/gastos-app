@@ -21,12 +21,15 @@
     if(t==='auto')r.removeAttribute('data-theme');else r.setAttribute('data-theme',t);
     var dark=t==='dark'||(t==='auto'&&window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches);
     document.querySelectorAll('meta[name=theme-color]').forEach(function(m){m.setAttribute('content',dark?'#000000':'#f2f2f7');m.removeAttribute('media')});
+    document.querySelectorAll('[data-theme-set]').forEach(function(b){b.setAttribute('aria-selected',String(b.getAttribute('data-theme-set')===t))});
     document.querySelectorAll('[data-theme-btn] .tl').forEach(function(e){e.textContent=LABEL[t]});
     document.querySelectorAll('[data-theme-btn] use').forEach(function(u){u.setAttribute('href','#i-'+(t==='auto'?'auto':t==='light'?'sun':'moon'))});
   }
   apply(get());
   document.addEventListener('DOMContentLoaded',function(){apply(get())});
   document.addEventListener('click',function(e){
+    var sb=e.target.closest('[data-theme-set]');
+    if(sb){var v=sb.getAttribute('data-theme-set');try{localStorage.setItem(K,v)}catch(x){}apply(v);return}
     if(!e.target.closest('[data-theme-btn]'))return;
     var n=ORDER[(ORDER.indexOf(get())+1)%3];
     try{localStorage.setItem(K,n)}catch(x){}
@@ -60,6 +63,7 @@
   <symbol id="i-share" viewBox="0 0 24 24"><path d="M12 3v12M7 8l5-5 5 5M5 14v6h14v-6"/></symbol>
   <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></symbol>
   <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
   <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
   <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></symbol>
   <symbol id="i-auto" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18z" fill="currentColor"/></symbol>
@@ -105,17 +109,41 @@
   <button class="icon-btn" id="next" aria-label="Siguiente"><svg class="ic"><use href="#i-right"/></svg></button>
 </header>
 <div class="modebar">
+  <button class="icon-btn mbtn" id="menuBtn" aria-label="Abrir menú"><svg class="ic"><use href="#i-menu"/></svg></button>
   <div class="seg modeseg" role="tablist" aria-label="Modo">
     <button role="tab" data-appmode="ind" aria-selected="true">Individual</button>
     <button role="tab" data-appmode="shared" aria-selected="false">Compartido<i class="newdot" id="newDot" hidden></i></button>
   </div>
   <span class="led-pill grey" id="led" role="status"><i class="led-dot"></i><span class="led-txt">Solo en este móvil</span></span>
-  <button class="icon-btn tbtn" data-theme-btn aria-label="Cambiar tema (auto, claro, oscuro)"><svg class="ic"><use href="#i-auto"/></svg><span class="tl" hidden>Auto</span></button>
 </div>
 <div id="banner" class="banner" role="alert" hidden></div>
 <main id="view"></main>
 
 <button class="fab" id="fab" aria-label="Añadir"><svg class="ic lg"><use href="#i-plus"/></svg></button>
+
+<div id="drawerBack" class="drawer-back" hidden></div>
+<aside id="drawer" class="drawer" aria-hidden="true" aria-label="Menú">
+  <div class="dr-head" id="drHead"></div>
+  <span class="led-pill grey" id="drLed" role="status"><i class="led-dot"></i><span class="led-txt"></span></span>
+  <div class="dr-group">
+    <button class="dr-item" data-dr="ind"><svg class="ic"><use href="#i-user"/></svg>Modo individual</button>
+    <button class="dr-item" data-dr="shared"><svg class="ic"><use href="#i-users"/></svg>Modo compartido</button>
+    <button class="dr-item" data-dr="settings"><svg class="ic"><use href="#i-sliders"/></svg>Ajustes</button>
+    <button class="dr-item" data-dr="upload" data-acct><svg class="ic"><use href="#i-share"/></svg>Subir mis datos ahora</button>
+    <button class="dr-item" data-dr="update"><svg class="ic"><use href="#i-swap"/></svg>Actualizar app</button>
+  </div>
+  <div class="dr-label">Tema</div>
+  <div class="seg dr-theme" role="group" aria-label="Tema">
+    <button data-theme-set="auto" aria-selected="true">Auto</button><button data-theme-set="light" aria-selected="false">Claro</button><button data-theme-set="dark" aria-selected="false">Oscuro</button>
+  </div>
+  <div class="dr-spacer"></div>
+  <div class="dr-group">
+    <button class="dr-item" data-dr="login" data-local><svg class="ic"><use href="#i-user"/></svg>Crear cuenta o entrar</button>
+    <button class="dr-item" data-dr="switch" data-acct><svg class="ic"><use href="#i-swap"/></svg>Entrar con otra cuenta</button>
+    <button class="dr-item danger" data-dr="out" data-acct><svg class="ic"><use href="#i-x"/></svg>Cerrar sesión</button>
+  </div>
+  <p class="ver" id="drVer"></p>
+</aside>
 
 <nav class="tabs" aria-label="Secciones">
   <button data-tab="mes" aria-current="page"><svg class="ic"><use href="#i-chart"/></svg><span>Resumen</span></button>

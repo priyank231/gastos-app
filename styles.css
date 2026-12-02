@@ -346,3 +346,32 @@ details.adv[open]>summary{margin-bottom:10px}
 .tbtn{width:36px;height:36px;flex:none;background:var(--soft);color:var(--ink)}
 .tbtn .ic{width:18px;height:18px}
 @media (max-width:430px){.led-txt{display:none}.led-pill{padding:9px}}
+
+/* ===== Menú lateral (v20) ===== */
+.mbtn{width:36px;height:36px;flex:none;background:var(--soft);color:var(--ink);border-radius:10px}
+.mbtn .ic{width:20px;height:20px}
+.drawer-back{position:fixed;inset:0;background:rgba(0,0,0,.4);opacity:0;transition:opacity .25s;z-index:40}
+.drawer-back.show{opacity:1}
+.drawer{position:fixed;top:0;bottom:0;left:0;width:min(84vw,320px);background:var(--bg);z-index:41;transform:translateX(-102%);transition:transform .28s cubic-bezier(.2,.8,.2,1);display:flex;flex-direction:column;gap:6px;padding:calc(18px + env(safe-area-inset-top)) 14px calc(14px + env(safe-area-inset-bottom));overflow-y:auto;box-shadow:8px 0 30px rgba(0,0,0,.25);touch-action:pan-y}
+.drawer.open{transform:none}
+body.drawer-open{overflow:hidden}
+.dr-head{display:flex;align-items:center;gap:12px;padding:6px 4px 4px}
+.dr-head b{display:block;font-size:18px}.dr-head small{display:block;color:var(--mut);font-size:13px;word-break:break-all}
+.drawer .led-pill{align-self:flex-start;margin:4px 0 10px}
+.drawer .led-txt{display:inline}
+.dr-group{background:var(--card);border-radius:var(--r);overflow:hidden}
+.dr-item{display:flex;align-items:center;gap:12px;width:100%;min-height:50px;padding:0 16px;border:0;border-bottom:.5px solid var(--line);background:transparent;text-align:left;font-size:16px;cursor:pointer}
+.dr-item:last-child{border-bottom:0}
+.dr-item:active{background:var(--soft)}
+.dr-item .ic{color:var(--acc);width:22px;height:22px}
+.dr-item.on{font-weight:650;color:var(--acc)}
+.dr-item.danger,.dr-item.danger .ic{color:var(--bad)}
+.dr-label{font-size:12px;text-transform:uppercase;letter-spacing:.07em;color:var(--mut);margin:16px 6px 0}
+.dr-theme{margin:6px 0 0}
+.dr-spacer{flex:1;min-height:12px}
+.drawer .ver{margin:10px 0 0}
+
+@keyframes slideR{from{opacity:0;transform:translateX(34px)}to{opacity:1;transform:none}}
+@keyframes slideL{from{opacity:0;transform:translateX(-34px)}to{opacity:1;transform:none}}
+#view.enter.from-right>*{animation-name:slideR}
+#view.enter.from-left>*{animation-name:slideL}

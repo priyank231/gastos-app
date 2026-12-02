@@ -1,6 +1,6 @@
 // Cuenta de usuario: pantalla de acceso (una sola vez), tarjeta de Ajustes y copia en la nube del modo INDIVIDUAL.
 // Los datos siguen guardándose primero en el móvil (funciona sin conexión); la nube los copia y los iguala entre móviles.
-import { $, esc, toast } from './ui.js';
+import { $, esc, toast, confirmSheet } from './ui.js';
 import * as acc from './account.js';
 import * as cloud from './cloud.js';
 
@@ -25,6 +25,11 @@ export const isLocal = () => !!profile?.local;
 export const hasAccount = () => !!profile && !profile.local;
 
 export const cloudStatus = () => status;
+// Acciones para el menú lateral
+export const logout = () => doSignOut(false);
+export const changeAccount = () => doSignOut(true);
+export const syncNow = () => uploadMine();
+export const startLogin = (m = 'signup') => goLogin(m);
 function setStatus(s) {
   status = s;
   window.dispatchEvent(new Event('gastos:status'));
@@ -178,10 +183,10 @@ function goLogin(m) { profile = null; del(K.profile); mode = m; ctx.render(); dr
 
 /** Cierra la sesión (si había cuenta) y muestra el acceso. `switching`: viene de "Entrar con otra cuenta". */
 async function doSignOut(switching) {
-  const msg = switching
-    ? '¿Entrar con otra cuenta? Se cierra la sesión actual. Tus datos quedan guardados en la nube y en este móvil.'
-    : '¿Cerrar sesión? Tus datos quedan guardados en la nube y en este móvil; para verlos tendrás que volver a entrar.';
-  if (!confirm(msg)) return;
+  const ok = await confirmSheet(switching
+    ? { title: 'Entrar con otra cuenta', text: 'Se cierra la sesión actual. Tus datos quedan guardados en la nube y en este móvil.', ok: 'Continuar' }
+    : { title: 'Cerrar sesión', text: 'Tus datos quedan guardados en la nube y en este móvil. Para verlos tendrás que volver a entrar.', ok: 'Cerrar sesión', danger: true });
+  if (!ok) return;
   try { await uploadNow(); } catch { /* se intenta, pero no bloquea salir */ }
   stopWatch();
   await acc.signOut().catch(() => {});

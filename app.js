@@ -7,6 +7,7 @@ import { $, esc, dec, banner, toast, deliver, h2, icon, avatar, hueOf, APP_VERSI
 import * as shared from './shared-ui.js';
 import * as acct from './account-ui.js';
 import { initSwipe } from './swipe.js';
+import { initDrawer, initModeSwipe } from './drawer.js';
 import * as imp from './import-ui.js';
 import { PERIODS, XLSX_MIME, periodBounds, allDates, buildMovements, buildSummary, periodCSV, toXlsx } from './exportxl.js';
 
@@ -84,6 +85,8 @@ function updateLed() {
   }
   el.className = `led-pill ${cls}`;
   el.querySelector('.led-txt').textContent = txt;
+  const dl = $('#drLed');
+  if (dl) { dl.className = `led-pill ${cls}`; dl.querySelector('.led-txt').textContent = { green: 'En línea · todo guardado', amber: 'Sincronizando…', red: 'Sin conexión o error', grey: 'Solo en este móvil' }[cls]; }
   el.title = { green: 'Todo guardado en la nube', amber: 'Sincronizando con la nube…', red: 'Sin conexión o error: se enviará al volver', grey: 'Los datos están solo en este móvil' }[cls];
 }
 window.addEventListener('gastos:status', updateLed);
@@ -731,7 +734,7 @@ initSwipe($('#view'), (el) => {
   else if (el.dataset.delType) quickDelete(el.dataset.delType, el.dataset.delId);
 });
 $('#impFile').onchange = (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) imp.startImport(f); };
-const enterView = () => { const v = $('#view'); v.classList.add('enter'); setTimeout(() => v.classList.remove('enter'), 650); };   // animación solo al cambiar de pestaña
+const enterView = (dir = '') => { const v = $('#view'); v.classList.remove('from-left', 'from-right'); if (dir) v.classList.add(dir); v.classList.add('enter'); setTimeout(() => v.classList.remove('enter', 'from-left', 'from-right'), 650); };   // animación solo al cambiar de pestaña
 document.querySelectorAll('.tabs button').forEach((b) => { b.onclick = () => { tab = b.dataset.tab; render(); enterView(); }; });
 const shift = (d) => {
   if (appMode === 'shared') { shared.shift(d); render(); return; }
@@ -740,22 +743,35 @@ const shift = (d) => {
 $('#prev').onclick = () => shift(-1);
 $('#next').onclick = () => shift(1);
 
+function setMode(next, dir = '') {
+  if (next === appMode) return;
+  if (appMode === 'ind' || appMode === 'shared') tabByMode[appMode] = tab;
+  const first = appMode === 'choose';
+  appMode = next;
+  tab = tabByMode[next] || 'mes';
+  try { localStorage.setItem('gastos.mode', next); } catch { /* opcional */ }
+  render(); enterView(first ? '' : dir);
+}
+
 // Delegado en document: funciona aunque se re-dibuje la pantalla
 document.addEventListener('click', (e) => {
   const pick = e.target.closest('[data-appmode]');
-  if (pick) {
-    const next = pick.dataset.appmode;
-    if (next === appMode) return;
-    if (appMode === 'ind' || appMode === 'shared') tabByMode[appMode] = tab;
-    appMode = next;
-    tab = tabByMode[next] || 'mes';
-    try { localStorage.setItem('gastos.mode', next); } catch { /* opcional */ }
-    render(); enterView();
-    return;
-  }
+  if (pick) { setMode(pick.dataset.appmode, pick.dataset.appmode === 'shared' ? 'from-right' : 'from-left'); return; }
   if (e.target.closest('#updateApp, .upd')) updateApp();
 });
 shared.init({ render });
+initDrawer({
+  getState: () => { const p = acct.getProfile(); return { name: p?.name || 'Yo', email: p?.email || '', hasAccount: acct.hasAccount(), isLocal: acct.isLocal(), mode: appMode }; },
+  setMode: (m) => setMode(m, m === 'shared' ? 'from-right' : 'from-left'),
+  goSettings: () => { tab = 'ajustes'; render(); enterView(); },
+  upload: () => acct.syncNow(),
+  switchAccount: () => acct.changeAccount(),
+  signOut: () => acct.logout(),
+  login: () => acct.startLogin('signup'),
+  update: () => updateApp(),
+  version: APP_VERSION,
+});
+initModeSwipe($('#view'), { current: () => appMode, setMode });
 acct.init({
   render,
   getData: () => data,

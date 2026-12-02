@@ -4,7 +4,7 @@ import { eur } from './core.js';
 export const $ = (s, r = document) => r.querySelector(s);
 export const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 export const dec = (n) => String(n).replace('.', ',');
-export const APP_VERSION = '19';
+export const APP_VERSION = '20';
 export const icon = (name, cls = '') => `<svg class="ic ${cls}" aria-hidden="true"><use href="#i-${name}"/></svg>`;
 
 const norm = (s) => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
@@ -179,4 +179,20 @@ export function describeScan(p) {
   if (p.place) bits.push(`local ${p.place}`);
   if (p.date) bits.push(`fecha ${p.date.split('-').reverse().join('/')}`);
   return { text: `Leído: ${bits.join(', ')}. Revisa los datos antes de guardar.`, kind: p.amount != null && p.amountSure ? 'ok' : 'warn' };
+}
+
+/** Confirmación en hoja inferior (en lugar del cuadro del navegador). Devuelve una promesa con true/false. */
+export function confirmSheet({ title, text, ok = 'Aceptar', danger = false }) {
+  return new Promise((resolve) => {
+    const d = document.createElement('dialog');
+    d.className = 'sheet';
+    d.innerHTML = `<div class="grab" aria-hidden="true"></div><h2>${esc(title)}</h2><p class="mut" style="margin:6px 0 0">${esc(text)}</p>
+      <div class="row"><button type="button" class="btn" data-no>Cancelar</button><button type="button" class="btn ${danger ? 'danger' : 'primary'}" data-ok>${esc(ok)}</button></div>`;
+    const done = (v) => { d.close(); d.remove(); resolve(v); };
+    d.querySelector('[data-no]').onclick = () => done(false);
+    d.querySelector('[data-ok]').onclick = () => done(true);
+    d.addEventListener('cancel', (e) => { e.preventDefault(); done(false); });
+    document.body.append(d);
+    d.showModal();
+  });
 }
