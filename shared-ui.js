@@ -1,7 +1,8 @@
 // Pantallas del modo COMPARTIDO (Saldo, Movimientos, Ajustes) y su formulario.
 import { MONTHS, eur, localISO, parseAmount, uid } from './core.js';
 import { SHARED_CATS, defaultShared, createGroup, partnerOf, nameOf, balance, periodRange, periodEntries, periodStats,
-  makeExport, validateExport, applyImport, validateShared, sharedCSV, knownPlaces } from './shared.js';
+  makeExport, validateExport, applyImport, validateShared, sharedCSV, knownPlaces, normEntry, mergeEntries } from './shared.js';
+import * as sync from './sync.js';
 import { $, esc, dec, toast, banner, deliver, copyText, h2, icon, avatar, APP_VERSION, autoReadOn, setAutoRead,
   setScanStatus, scanTicket, describeScan } from './ui.js';
 import { putPhoto, getPhoto, delPhoto, compress, blobToDataURL, dataURLToBlob } from './photos.js';
@@ -16,7 +17,7 @@ let f = { settle: false, payerId: '', pct: 50, splitKind: 'half', cat: SHARED_CA
   photoId: '', dateTouched: false, catTouched: false };
 let scanToken = 0;
 
-export function init(opts) { rerender = opts.render; }
+export function init(opts) { rerender = opts.render; ensureSync(); }
 
 function load() {
   let raw = null;
@@ -32,12 +33,95 @@ function load() {
 function save() {
   try { localStorage.setItem(KEY, JSON.stringify(S)); }
   catch { banner('No se puede guardar en este navegador (modo privado o sin espacio).'); }
+  schedulePush();
 }
+
+// ---------- sincronización en tiempo real (Firebase, ver sync.js) ----------
+const PUSHED_KEY = 'gastos.sync.pushed';           // id -> `updated` ya subido
+let pushed = (() => { try { return JSON.parse(localStorage.getItem(PUSHED_KEY)) || {}; } catch { return {}; } })();
+const savePushed = () => { try { localStorage.setItem(PUSHED_KEY, JSON.stringify(pushed)); } catch { /* opcional */ } };
+let syncGroup = '', stopSync = null, syncStatus = 'off', pushTimer = 0, pushing = false, dirty = false, membersPushed = '';
+const STATUS = { off: 'Sin sincronizar', connecting: 'Conectando…', ok: 'Sincronizado ✓', cache: 'Sin conexión: se enviará al volver',
+  error: 'No se pudo conectar. Se reintentará solo.' };
+const syncLabel = () => STATUS[syncStatus];
+function setSyncStatus(s) {
+  syncStatus = s;
+  const el = document.getElementById('syncState');
+  if (el) el.textContent = syncLabel();
+}
+
+function schedulePush() {
+  if (!syncGroup) return;
+  clearTimeout(pushTimer);
+  pushTimer = setTimeout(flushPush, 500);
+}
+async function flushPush() {
+  if (!syncGroup) return;
+  if (pushing) { dirty = true; return; }
+  const gid = syncGroup;
+  const todo = S.entries.filter((e) => pushed[e.id] !== e.updated);
+  const sent = todo.map((e) => [e.id, e.updated]);
+  const mem = JSON.stringify(S.members);
+  pushing = true; dirty = false;
+  try {
+    if (mem !== membersPushed) { await sync.pushMembers(gid, S.members); membersPushed = mem; }
+    if (todo.length) { await sync.pushEntries(gid, todo); for (const [id, u] of sent) pushed[id] = u; savePushed(); }
+    if (syncStatus !== 'cache') setSyncStatus('ok');
+  } catch { setSyncStatus('error'); }
+  finally { pushing = false; if (dirty) schedulePush(); }
+}
+
+function onRemoteEntries(rows) {
+  const incoming = rows.map((r) => normEntry(r, S.members.map((m) => m.id))).filter(Boolean);
+  if (!incoming.length) return;
+  const m = mergeEntries(S.entries, incoming);
+  const byId = new Map(m.entries.map((e) => [e.id, e]));
+  for (const e of incoming) if (byId.get(e.id).updated === e.updated) pushed[e.id] = e.updated;   // ya está en la nube
+  savePushed();
+  if (m.added || m.updated) {
+    S = { ...S, entries: m.entries };
+    try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { /* opcional */ }
+    rerender();
+  }
+  schedulePush();                                    // por si lo local es más nuevo
+}
+// Solo se adopta el nombre de la pareja (el mío lo manda mi móvil); evita pisar lo que estás escribiendo.
+function onRemoteMembers(ms) {
+  const p = partnerOf(S), r = ms.find((x) => x && x.id === p?.id);
+  const n = r && String(r.name || '').slice(0, 30);
+  if (n && n !== p.name) { p.name = n; try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { /* opcional */ } rerender(); }
+  membersPushed = JSON.stringify(S.members);
+}
+
+/** Arranca/para la sincronización según haya grupo. Se llama al abrir y al crear/unirse/salir. */
+export async function ensureSync() {
+  const gid = hasGroup() ? S.groupId : '';
+  if (gid === syncGroup && (stopSync || !gid)) return;
+  stopSync?.(); stopSync = null;
+  if (syncGroup !== gid && (!gid || syncGroup)) { pushed = {}; savePushed(); }
+  syncGroup = gid;
+  if (!gid) { setSyncStatus('off'); return; }
+  setSyncStatus('connecting');
+  try {
+    await sync.ensureGroup(gid, S.members, S.meId);
+    const stop = await sync.listen(gid, { onEntries: onRemoteEntries, onMembers: onRemoteMembers,
+      onStatus: (s) => { if (syncGroup === gid) setSyncStatus(s); } });
+    if (syncGroup !== gid) { stop(); return; }
+    stopSync = stop;
+    flushPush();
+  } catch { if (syncGroup === gid) setSyncStatus('error'); }
+}
+const retrySync = () => {
+  if (!syncGroup) return;
+  if (!stopSync) { syncGroup = ''; ensureSync(); } else flushPush();
+};
+window.addEventListener('online', retrySync);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') retrySync(); });
 
 export const hasGroup = () => !!S.groupId && !!S.meId;
 /** Estado compartido para la copia completa / restaurarla en otro móvil. */
 export const getState = () => S;
-export function setState(next) { S = validateShared(next); save(); }
+export function setState(next) { S = validateShared(next); save(); ensureSync(); }
 export const tabLabels = () => ({ mes: 'Saldo', hist: 'Movimientos', ajustes: 'Ajustes' });
 
 // ---------- periodo ----------
@@ -67,11 +151,14 @@ const pasteBox = (id, btnId, label) => `<label style="margin-top:14px">O pega aq
   <div class="row"><button class="btn" id="${btnId}">${label}</button></div>`;
 
 function setupView() {
-  return `<section class="card set">${h2('Configurar compartido', 'Cada uno guarda su copia en su móvil y os pasáis un archivo para fusionar. Ninguna nube. El primero crea el grupo; el otro se une con el archivo que reciba.')}
+  return `<section class="card set">${h2('Configurar compartido', 'Los gastos se actualizan solos en los dos móviles. El primero crea el grupo y le pasa el código a su pareja; el otro se une con ese código.')}
     <label>Tu nombre<input id="gMe" maxlength="30" placeholder="Ej. Priyank"></label>
     <label>Nombre de tu pareja<input id="gPartner" maxlength="30" placeholder="Ej. Bea"></label>
     <div class="row"><button class="btn primary" id="gCreate">Crear grupo</button></div></section>
-  <section class="card set">${h2('O unirte con su archivo', 'Si tu pareja ya creó el grupo, pídele que exporte (pestaña Saldo) y abre aquí el archivo que te mande, o pega el texto copiado. No crees otro grupo: os saldría cada uno por su lado.')}
+  <section class="card set">${h2('O unirte con el código', 'Si tu pareja ya creó el grupo, pídele el código (Ajustes → Sincronización) y pégalo aquí. No crees otro grupo: os saldría cada uno por su lado.')}
+    <label>Código del grupo<input id="gCode" autocapitalize="off" autocomplete="off" placeholder="Pega el código"></label>
+    <div class="row"><button class="btn primary" id="gJoinCode">Unirme con el código</button></div></section>
+  <section class="card set">${h2('O unirte con su archivo', 'Alternativa sin conexión: abre el archivo que te mande tu pareja (pestaña Saldo → Enviar para fusionar) o pega el texto copiado.')}
     <input type="file" id="gJoin" accept="${FILE_ACCEPT}">
     ${pasteBox('gPaste', 'gPasteBtn', 'Unirme con el texto')}</section>`;
 }
@@ -116,10 +203,14 @@ function listView() {
 
 function ajustesView() {
   const p = partnerOf(S), me = S.members.find((m) => m.id === S.meId);
-  return `<section class="card set">${h2('Nombres', `Código del grupo: ${esc(S.groupId.slice(0, 6))} (debe coincidir en los dos móviles).`)}
+  return `<section class="card set">${h2('Nombres', 'Tu nombre lo ve tu pareja tal cual lo escribas.')}
       <label>Tu nombre<input id="aMe" maxlength="30" value="${esc(me.name)}"></label>
       <label>Tu pareja<input id="aPartner" maxlength="30" value="${esc(p.name)}"></label></section>
-    <section class="card set">${h2('Recibir de tu pareja', 'Abre el archivo que te mande o pega el texto que te copió. Se fusiona: los movimientos nuevos se añaden, los editados se actualizan y no se duplica nada. En iPhone, si el archivo llega por WhatsApp, guárdalo antes en la app Archivos y elígelo desde aquí.')}
+    <section class="card set">${h2('Sincronización', 'Los gastos se envían y reciben solos entre los dos móviles. Para unir a tu pareja, mándale este código (es la llave del grupo: no lo compartas con nadie más). Las fotos de tickets no se sincronizan.')}
+      <div class="small" id="syncState" role="status">${esc(syncLabel())}</div>
+      <label>Código del grupo<input id="aCode" readonly value="${esc(S.groupId)}"></label>
+      <div class="row"><button class="btn" id="aCopyCode">Copiar código</button></div></section>
+    <section class="card set">${h2('Recibir de tu pareja (por archivo)', 'Abre el archivo que te mande o pega el texto que te copió. Se fusiona: los movimientos nuevos se añaden, los editados se actualizan y no se duplica nada. En iPhone, si el archivo llega por WhatsApp, guárdalo antes en la app Archivos y elígelo desde aquí.')}
       <input type="file" id="aImport" accept="${FILE_ACCEPT}">
       ${pasteBox('aPaste', 'aPasteBtn', 'Fusionar texto pegado')}</section>
     <section class="card set">${h2('Lectura de tickets', 'Al añadir una foto de un ticket, la app intenta leer importe, fecha y local y rellena el formulario para que lo revises. La foto se lee en tu móvil y no se envía a ningún sitio. La primera vez descarga el lector (unos 7 MB) y necesita conexión. Es una ayuda: a veces se equivoca.')}
@@ -148,8 +239,10 @@ export function afterRender(tab) {
   if (!hasGroup()) {
     $('#gCreate').onclick = () => {
       S = createGroup($('#gMe').value, $('#gPartner').value);
-      save(); rerender(); toast('Grupo creado. Exporta desde Saldo para que tu pareja se una.');
+      save(); rerender(); ensureSync();
+      toast('Grupo creado. Pasa a tu pareja el código de Ajustes → Sincronización.', null, null, 8000);
     };
+    $('#gJoinCode').onclick = joinWithCode;
     $('#gJoin').onchange = (e) => importFile(e);
     $('#gPasteBtn').onclick = () => importText($('#gPaste').value);
     return;
@@ -168,15 +261,31 @@ export function afterRender(tab) {
       save();
     };
     for (const id of ['aMe', 'aPartner']) { $(`#${id}`).addEventListener('input', rename); $(`#${id}`).addEventListener('change', rename); }
+    $('#aCopyCode').onclick = async () => toast(await copyText(S.groupId) ? 'Código copiado' : 'No se pudo copiar: selecciónalo y cópialo a mano');
     $('#aImport').onchange = (e) => importFile(e);
     $('#aPasteBtn').onclick = () => importText($('#aPaste').value);
     $('#aAuto').onchange = (e) => setAutoRead(e.target.checked);
     $('#aLeave').onclick = async () => {
       if (prompt('Se borrarán los gastos compartidos de este móvil. Escribe BORRAR para confirmar') !== 'BORRAR') return;
       for (const e of S.entries) if (e.photoId) await delPhoto(e.photoId).catch(() => {});
-      S = defaultShared(); save(); rerender(); toast('Grupo borrado de este móvil');
+      S = defaultShared(); save(); ensureSync(); rerender(); toast('Grupo borrado de este móvil');
     };
   }
+}
+
+async function joinWithCode() {
+  const code = $('#gCode').value.trim();
+  try {
+    const g = await sync.fetchGroup(code);
+    const members = Array.isArray(g?.members) ? g.members.map((m) => ({ id: String(m?.id || ''), name: String(m?.name || '').slice(0, 30) || '?' })) : [];
+    const me = members.find((m) => m.id && m.id !== g.creator);
+    if (members.length !== 2 || !me) throw new Error('Código no válido');
+    const other = members.find((m) => m.id === g.creator);
+    if (!confirm(`Te unes al grupo de ${other?.name || 'tu pareja'} como "${me.name}". ¿Continuar?`)) return;
+    S = validateShared({ ...defaultShared(), groupId: code, members, meId: me.id });
+    save(); rerender(); ensureSync();
+    toast('Te uniste al grupo. Los gastos llegarán en unos segundos.', null, null, 8000);
+  } catch (err) { toast(err.message === 'Código no válido' ? err.message : 'No se pudo comprobar el código (¿hay conexión?)', null, null, 8000); }
 }
 
 // ---------- exportar / importar ----------

@@ -133,8 +133,16 @@ function viewMes() {
     const bc = r.over ? 'bad' : r.pct >= 0.85 ? 'warn' : '';
     const note = r.extra ? '<span class="mut small">tu parte de los gastos compartidos</span>' : r.over ? `<span class="state bad">▲ superado en ${eur(r.spent - r.budget)}</span>`
       : `<span class="mut small">queda ${eur(r.remaining)}</span>`;
-    return `<div class="cat"><div class="row1">${avatar(r.name)}<div class="meta"><div class="head"><span>${esc(r.name)}</span><span class="num">${eur(r.spent)}${r.extra ? '' : ` <span class="mut">/ ${eur(r.budget)}</span>`}</span></div>
-      ${r.extra ? '' : `<div class="bar ${bc}" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(p)}" aria-label="${esc(r.name)}"><i style="width:${p}%"></i></div>`}${note}</div></div></div>`;
+    const main = `<div class="row1">${avatar(r.name)}<div class="meta"><div class="head"><span>${esc(r.name)}</span><span class="num">${eur(r.spent)}${r.extra ? '' : ` <span class="mut">/ ${eur(r.budget)}</span>`}</span></div>
+      ${r.extra ? '' : `<div class="bar ${bc}" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(p)}" aria-label="${esc(r.name)}"><i style="width:${p}%"></i></div>`}${note}</div></div>`;
+    // "Otros": plegado (solo total); al tocar se despliega el detalle de cada gasto
+    if (!r.extra && r.name.trim().toLowerCase() === 'otros' && r.spent > 0) {
+      const items = data.expenses.filter((e) => e.category === r.name && e.date.startsWith(`${cur.y}-${pad(cur.m)}`))
+        .sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id))
+        .map((e) => `<div class="mrow"><span>${esc(e.date.slice(8, 10))}/${esc(e.date.slice(5, 7))} · ${esc(e.concept || 'Sin concepto')}</span><b>${eur(e.amount)}</b></div>`).join('');
+      return `<details class="cat fold"><summary>${main}<span class="chev" aria-hidden="true"></span></summary><div class="fold-body">${items}</div></details>`;
+    }
+    return `<div class="cat">${main}</div>`;
   }).join('');
   return `${onboarding}
   <section class="card"><div class="hero">

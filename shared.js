@@ -15,7 +15,7 @@ export function defaultShared() {
 export function createGroup(myName, partnerName) {
   const me = { id: uid(), name: (myName || '').trim().slice(0, 30) || 'Yo' };
   const partner = { id: uid(), name: (partnerName || '').trim().slice(0, 30) || 'Pareja' };
-  return { ...defaultShared(), groupId: uid(), meId: me.id, members: [me, partner] };
+  return { ...defaultShared(), groupId: globalThis.crypto?.randomUUID?.() || uid(), meId: me.id, members: [me, partner] };
 }
 
 export const partnerOf = (s) => s.members.find((m) => m.id !== s.meId);
