@@ -48,8 +48,10 @@ const STATUS = { off: 'Sin sincronizar', connecting: 'Conectando…', ok: 'Sincr
 let lastOk = 0;
 try { lastOk = Number(localStorage.getItem('gastos.sync.last')) || 0; } catch { /* opcional */ }
 const syncLabel = () => STATUS[syncStatus] + (syncStatus === 'ok' && lastOk ? ` · ${new Date(lastOk).toLocaleString('es-ES', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}` : '');
+export const getSyncStatus = () => syncStatus;
 function setSyncStatus(s) {
   syncStatus = s;
+  window.dispatchEvent(new Event('gastos:status'));
   if (s === 'ok') { lastOk = Date.now(); try { localStorage.setItem('gastos.sync.last', String(lastOk)); } catch { /* opcional */ } }
   const el = document.getElementById('syncState');
   if (el) el.textContent = syncLabel();
@@ -182,10 +184,12 @@ function periodBar() {
 }
 
 function saldoView() {
-  const s = S, partner = partnerOf(s), bal = balance(s), st = periodStats(s, range());
+  const s = S, partner = partnerOf(s), me = s.members.find((m) => m.id === s.meId), bal = balance(s), st = periodStats(s, range());
+  const tone = bal > 0 ? 'pos' : bal < 0 ? 'neg' : 'zero';
+  const paidTotal = st.paidMe + st.paidPartner, pctMe = paidTotal > 0 ? Math.round((st.paidMe / paidTotal) * 100) : 50;
   const head = bal > 0 ? `${esc(partner.name)} te debe` : bal < 0 ? `Le debes a ${esc(partner.name)}` : 'Estáis en paz';
-  return `<section class="card"><div class="hero">${avatar(partner.name, 56)}
-      <div class="txt"><div class="lbl">Saldo total</div><div class="big">${eur(Math.abs(bal))}</div><div class="state ${bal === 0 ? 'ok' : 'warn'}">${head}</div></div></div>
+  return `<section class="card saldo ${tone}"><div class="duo">${avatar(me.name, 54, true)}<span class="duo-line" aria-hidden="true"></span>${avatar(partner.name, 54, true)}</div>
+      <div class="lbl">Saldo total</div><div class="big ${tone}">${eur(Math.abs(bal))}</div><div class="state ${bal === 0 ? 'ok' : 'warn'}">${head}</div>
       <div class="row"><button class="btn" id="gSettle">Registrar pago entre vosotros</button></div></section>
     ${periodBar()}
     <section class="card"><h2>${esc(title())}</h2>
@@ -194,7 +198,7 @@ function saldoView() {
         <div class="kpi"><span>Tu parte</span><b>${eur(st.myShare)}</b></div>
         <div class="kpi"><span>Pagaste tú</span><b>${eur(st.paidMe)}</b></div>
         <div class="kpi"><span>Pagó ${esc(partner.name)}</span><b>${eur(st.paidPartner)}</b></div>
-      </div><div class="small mut" style="margin-top:10px">${st.count} gasto(s) en el periodo</div></section>`;
+      </div>${paidTotal > 0 ? `<div class="split" role="img" aria-label="Reparto de lo pagado"><i style="width:${pctMe}%"></i></div><div class="split-leg"><span>${esc(me.name)} · ${pctMe}%</span><span>${esc(partner.name)} · ${100 - pctMe}%</span></div>` : ''}<div class="small mut" style="margin-top:10px">${st.count} gasto(s) en el periodo</div></section>`;
 }
 
 function listView() {
@@ -203,8 +207,8 @@ function listView() {
     const who = nameOf(S, e.payerId);
     const sub = e.settle ? `Pago entre vosotros · lo hizo ${esc(who)}` : `${esc(e.category)} · pagó ${esc(who)}${e.payerPct !== 50 ? ` (${e.payerPct}% suyo)` : ''}`;
     const lead = e.photoId ? `<img class="thumb" alt="" data-photo="${esc(e.photoId)}">` : avatar(e.place || e.category);
-    return `<button class="item" data-sid="${esc(e.id)}"><span>${lead}<span><span class="t">${esc(e.place || (e.settle ? 'Liquidación' : e.category))}</span><small>${fmtDay(e.date)} · ${sub}</small></span></span><b>${eur(e.amount)}</b></button>`;
-  }).join('') : `<div class="empty">${icon('receipt')}<br>Sin movimientos en este periodo.<br>Pulsa + para añadir el primero.</div>`;
+    return `<div class="swipe" data-del-sid="${esc(e.id)}"><span class="swipe-bg">${icon('trash')}Borrar</span><button class="item" data-sid="${esc(e.id)}"><span>${lead}<span><span class="t">${esc(e.place || (e.settle ? 'Liquidación' : e.category))}</span><small>${fmtDay(e.date)} · ${sub}</small></span></span><b>${eur(e.amount)}</b></button></div>`;
+  }).join('') : `<div class="empty">${icon('receipt')}<h3>Sin movimientos</h3><p>No hay gastos en este periodo.<br>Pulsa + para añadir el primero.</p></div>`;
   return `${periodBar()}${body}`;
 }
 
@@ -428,6 +432,16 @@ const dlg = $('#dlgS');
 const find = (id) => S.entries.find((e) => e.id === id);
 
 export function openAdd() { openForm(null, false); }
+
+/** Borra un movimiento sin abrir el formulario (deslizar). Se puede deshacer. */
+export function quickDelete(id) {
+  const e = find(id);
+  if (!e) return;
+  const before = { ...e };
+  e.deleted = true; e.updated = Date.now();
+  save(); rerender();
+  toast('Borrado', 'Deshacer', () => { Object.assign(e, before, { deleted: false, updated: Date.now() }); save(); rerender(); });
+}
 
 function openForm(id = null, settle = false) {
   editing = id;

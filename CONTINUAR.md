@@ -33,7 +33,7 @@ Si cambias archivos, sube `VERSION` en `sw.js` y `APP_VERSION` en `ui.js`.
 
 ## 5. Con Claude Code en el otro PC
 Abre la carpeta del repo y dile: "Lee README.md y CONTINUAR.md y sigue el proyecto".
-Estado actual: v17 (cuentas de usuario con Firebase Auth, copia individual en la nube, compartido con invitacion por correo, tema claro/oscuro/auto, estilo iOS, OCR de tickets mejorado, importar extracto Trade Republic, copia completa, Excel por periodo). Version estable anterior: tag v13-estable.
+Estado actual: v18 (cuentas de usuario con Firebase Auth, copia individual en la nube, compartido con invitacion por correo, tema claro/oscuro/auto, estilo iOS, OCR de tickets mejorado, importar extracto Trade Republic, copia completa, Excel por periodo). Version estable anterior: tag v13-estable.
 Explicacion completa (incluye Firebase): `docs/Explicacion_Proyecto_Gastos.docx`.
 
 ## 5b. Firebase (modo compartido)

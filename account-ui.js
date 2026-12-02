@@ -24,8 +24,10 @@ export const getUser = () => user;
 export const isLocal = () => !!profile?.local;
 export const hasAccount = () => !!profile && !profile.local;
 
+export const cloudStatus = () => status;
 function setStatus(s) {
   status = s;
+  window.dispatchEvent(new Event('gastos:status'));
   if (s === 'ok') put(K.last, Date.now());
   const el = document.getElementById('acStatus');
   if (el) el.textContent = statusLabel();

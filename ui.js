@@ -4,16 +4,46 @@ import { eur } from './core.js';
 export const $ = (s, r = document) => r.querySelector(s);
 export const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 export const dec = (n) => String(n).replace('.', ',');
-export const APP_VERSION = '17';
+export const APP_VERSION = '18';
 export const icon = (name, cls = '') => `<svg class="ic ${cls}" aria-hidden="true"><use href="#i-${name}"/></svg>`;
 
-/** Círculo de color con la inicial (color estable según el nombre). */
-export function avatar(name, size = 0) {
+const norm = (s) => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+// Icono y color por categoría o comercio conocido (por palabras clave). El resto usa la inicial.
+const LOOKS = [
+  [/super|aliment|mercadona|carrefour|lidl|\bdia\b|alcampo|eroski|consum|compra/, '🛒', 145],
+  [/comida fuera|restaur|cafe|bar\b|pizza|burger|kebab|sushi|glovo/, '🍽️', 22],
+  [/vivienda|alquiler|hipoteca|casa|hogar|comunidad/, '🏠', 210],
+  [/suministro|luz|agua|gas\b|internet|telefon|movil|fibra/, '💡', 48],
+  [/transporte|coche|gasolin|combustible|metro|bus|tren|taxi|parking|peaje/, '🚗', 200],
+  [/seguro|impuesto|hacienda|tasa/, '🧾', 262],
+  [/personal|ropa|zara|peluquer|belleza|gimnasio|gym/, '👕', 320],
+  [/ocio|cine|teatro|concierto|juego|streaming|netflix|spotify/, '🎉', 285],
+  [/salud|farmacia|medic|dentista|clinica|optica/, '💊', 350],
+  [/viaje|hotel|vuelo|vueling|ryanair|booking|airbnb|vacacion/, '✈️', 190],
+  [/ahorro|inversion|invers|hucha|objetivo/, '📈', 160],
+  [/ingreso|nomina|sueldo/, '💶', 135],
+  [/otros|varios|general/, '📦', 30],
+];
+/** { emoji, hue } si la categoría/comercio es conocido; si no, solo el tono. */
+export function catLook(name) {
+  const n = norm(name);
+  for (const [re, emoji, hue] of LOOKS) if (re.test(n)) return { emoji, hue };
   let h = 0;
   for (const ch of String(name)) h = (h * 31 + ch.charCodeAt(0)) % 360;
+  return { emoji: '', hue: h };
+}
+export const hueOf = (name) => catLook(name).hue;
+
+/** Icono de color (categorías conocidas) o círculo con la inicial (personas y resto). */
+export function avatar(name, size = 0, plain = false) {
+  const { emoji, hue } = plain ? { emoji: '', hue: catLook(name).hue } : catLook(name);
   const letter = (String(name).trim()[0] || '?');
   const big = size ? `;width:${size}px;height:${size}px;font-size:${Math.round(size * 0.4)}px;border-radius:${Math.round(size * 0.3)}px` : '';
-  return `<span class="avatar" style="background:hsl(${h} 52% 46%)${big}" aria-hidden="true">${esc(letter)}</span>`;
+  if (emoji) {
+    const em = size ? `;font-size:${Math.round(size * 0.5)}px` : '';
+    return `<span class="avatar emo" style="background:hsl(${hue} 70% 92%);--h:${hue}${big}${em}" aria-hidden="true">${emoji}</span>`;
+  }
+  return `<span class="avatar" style="background:hsl(${hue} 52% 46%)${big}" aria-hidden="true">${esc(letter)}</span>`;
 }
 
 /** Título de tarjeta con una nota oculta tras un icono (i). Se despliega al tocar el icono. */

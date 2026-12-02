@@ -279,3 +279,61 @@ details.adv[open]>summary{margin-bottom:10px}
 .acct b{display:block;font-size:17px}.acct small{display:block;color:var(--mut);font-size:14px}
 .chacct{align-self:center;text-align:center;margin-top:4px}
 .chacct .chrow{display:flex;gap:18px;justify-content:center}
+
+/* ===== Diseño visual (v18): iconos de categoría, LED, tarjeta principal, saldo, deslizar, vacíos ===== */
+.avatar.emo{color:inherit;font-size:19px;text-transform:none}
+:root[data-theme=dark] .avatar.emo{background:hsl(var(--h) 38% 24%)!important}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .avatar.emo{background:hsl(var(--h) 38% 24%)!important}}
+.avatar{border-radius:10px;width:38px;height:38px}
+
+.modeleft{display:flex;align-items:center;gap:8px;min-width:0}
+.led-pill{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:var(--mut);background:var(--soft);border-radius:999px;padding:5px 10px;white-space:nowrap}
+.led-dot{width:9px;height:9px;border-radius:50%;background:#8e8e93;flex:none}
+.led-pill.green{color:var(--ok)}.led-pill.green .led-dot{background:#34c759;box-shadow:0 0 0 3px rgba(52,199,89,.25),0 0 8px #34c759;animation:pulse 2.4s ease-in-out infinite}
+.led-pill.amber{color:var(--warn)}.led-pill.amber .led-dot{background:#ff9f0a;animation:blink 1s ease-in-out infinite}
+.led-pill.red{color:var(--bad)}.led-pill.red .led-dot{background:#ff453a;box-shadow:0 0 0 3px rgba(255,69,58,.25)}
+@keyframes pulse{50%{box-shadow:0 0 0 5px rgba(52,199,89,.12),0 0 12px #34c759}}
+@keyframes blink{50%{opacity:.35}}
+
+.heroc{background:linear-gradient(135deg,#0a84ff 0%,#5e5ce6 100%);color:#fff}
+.heroc .lbl,.heroc .kpi span{color:rgba(255,255,255,.78)}
+.heroc .big,.heroc .kpi b{color:#fff}
+.heroc .ring-bg{stroke:rgba(255,255,255,.28)}
+.heroc .ring-fg{stroke:#fff}.heroc .ring-fg.warn{stroke:#ffd60a}.heroc .ring-fg.bad{stroke:#ff9f9a}
+.heroc .ring-t{fill:#fff}
+.heroc .state,.heroc .state.ok,.heroc .state.warn,.heroc .state.bad{color:#fff;background:rgba(255,255,255,.2);padding:3px 11px;border-radius:99px}
+
+.saldo{text-align:center}
+.saldo .duo{display:flex;align-items:center;justify-content:center;margin-bottom:10px}
+.duo .avatar{border:3px solid var(--card);width:54px;height:54px}
+.duo-line{width:36px;height:3px;border-radius:2px;background:var(--line);margin:0 -2px}
+.saldo.pos{background:linear-gradient(180deg,rgba(52,199,89,.16),var(--card) 75%)}
+.saldo.neg{background:linear-gradient(180deg,rgba(255,159,10,.18),var(--card) 75%)}
+.saldo .lbl{font-size:12px;font-weight:600;letter-spacing:.07em;text-transform:uppercase;color:var(--mut)}
+.saldo .row{justify-content:center}
+.big.pos{color:var(--ok)}.big.neg{color:var(--warn)}
+.split{height:10px;border-radius:99px;background:rgba(255,159,10,.5);overflow:hidden;margin-top:16px}
+.split>i{display:block;height:100%;background:var(--acc);border-radius:99px 0 0 99px;transition:width .6s cubic-bezier(.2,.8,.2,1)}
+.split-leg{display:flex;justify-content:space-between;font-size:12px;color:var(--mut);margin-top:6px}
+
+.bar>i{transition:width .6s cubic-bezier(.2,.8,.2,1)}
+.bar{height:7px}
+
+.day{display:flex;justify-content:space-between;align-items:baseline;margin:20px 4px 4px}
+.day b{color:var(--ink);font-weight:600;letter-spacing:0;text-transform:none;font-size:14px}
+.swipe{position:relative;margin:6px 0;border-radius:var(--r);overflow:hidden}
+.swipe.dragging{background:var(--bad)}
+.swipe .item{position:relative;display:flex;margin:0;border:0;border-radius:var(--r);background:var(--card);transform:translateX(var(--dx,0))}
+.swipe.settling .item{transition:transform .25s cubic-bezier(.2,.8,.2,1)}
+.swipe-bg{position:absolute;inset:0;display:flex;align-items:center;justify-content:flex-end;gap:6px;padding-right:22px;color:#fff;font-weight:600;font-size:15px;opacity:0;transition:opacity .15s}
+.swipe-bg .ic{width:20px;height:20px}
+.swipe.dragging .swipe-bg{opacity:1}
+.swipe.armed .swipe-bg{font-size:17px}
+
+.empty h3{margin:12px 0 4px;font-size:18px;font-weight:600;color:var(--ink)}
+.empty p{margin:0;font-size:15px}
+.empty .ic{width:68px;height:68px;padding:18px;border-radius:50%;background:var(--soft);color:var(--acc);opacity:1;stroke-width:1.6;margin:0}
+
+@keyframes rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+#view.enter>*{animation:rise .4s cubic-bezier(.2,.8,.2,1) both}
+#view.enter>*:nth-child(2){animation-delay:.04s}#view.enter>*:nth-child(3){animation-delay:.08s}#view.enter>*:nth-child(4){animation-delay:.12s}#view.enter>*:nth-child(n+5){animation-delay:.16s}

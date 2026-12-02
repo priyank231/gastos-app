@@ -2,10 +2,11 @@ import { MONTHS, SPREADS, eur, round2, pad, uid, localISO, defaultData, parseAmo
   savingsStats, goalTotals, movementsCSV, parseMovementsCSV, applyMovements, renameCategory, deleteCategory, categoryUse, validateBackup, daysInMonth } from './core.js';
 import { buildBackup, parseBackup, describeBackup } from './backup.js';
 import { putPhoto, getPhoto, blobToDataURL, dataURLToBlob } from './photos.js';
-import { $, esc, dec, banner, toast, deliver, h2, icon, avatar, APP_VERSION, updateApp, autoReadOn, setAutoRead,
+import { $, esc, dec, banner, toast, deliver, h2, icon, avatar, hueOf, APP_VERSION, updateApp, autoReadOn, setAutoRead,
   setScanStatus, scanTicket, describeScan } from './ui.js';
 import * as shared from './shared-ui.js';
 import * as acct from './account-ui.js';
+import { initSwipe } from './swipe.js';
 import * as imp from './import-ui.js';
 import { PERIODS, XLSX_MIME, periodBounds, allDates, buildMovements, buildSummary, periodCSV, toXlsx } from './exportxl.js';
 
@@ -62,6 +63,29 @@ const inCurrentMonth = () => cur.y === t0.getFullYear() && cur.m === t0.getMonth
 // ---------- vistas ----------
 let appMode = 'choose';              // choose | ind | shared (se pregunta en cada apertura)
 
+/** LED de estado junto al modo: verde en línea y sincronizado, ámbar sincronizando, rojo sin conexión o error, gris solo local. */
+function updateLed() {
+  const el = $('#led');
+  if (!el) return;
+  const online = navigator.onLine !== false;
+  const sts = [];
+  if (acct.hasAccount()) sts.push(acct.cloudStatus());
+  if (appMode === 'shared' && shared.hasGroup()) sts.push(shared.getSyncStatus());
+  let cls = 'grey', txt = online ? 'Solo en este móvil' : 'Sin conexión';
+  if (sts.length) {
+    if (!online) { cls = 'red'; txt = 'Sin conexión'; }
+    else if (sts.includes('error')) { cls = 'red'; txt = 'Error de sync'; }
+    else if (sts.every((x) => x === 'ok')) { cls = 'green'; txt = 'En línea'; }
+    else { cls = 'amber'; txt = 'Sincronizando'; }
+  }
+  el.className = `led-pill ${cls}`;
+  el.querySelector('.led-txt').textContent = txt;
+  el.title = { green: 'Todo guardado en la nube', amber: 'Sincronizando con la nube…', red: 'Sin conexión o error: se enviará al volver', grey: 'Los datos están solo en este móvil' }[cls];
+}
+window.addEventListener('gastos:status', updateLed);
+window.addEventListener('online', updateLed);
+window.addEventListener('offline', updateLed);
+
 function render() {
   const locked = acct.locked();                               // sin cuenta ni "usar sin cuenta": solo se ve el acceso
   $('#login').hidden = !locked;
@@ -81,6 +105,7 @@ function render() {
   $('#fab').hidden = tab === 'ajustes' || (sh && !shared.hasGroup());
   if (sh) { $('#view').innerHTML = shared.view(tab); shared.afterRender(tab); return; }
   $('#view').innerHTML = tab === 'mes' ? viewMes() : tab === 'hist' ? viewHist() : viewAjustes();
+  updateLed();
   if (tab === 'ajustes') bindAjustes();
 }
 
@@ -139,7 +164,7 @@ function viewMes() {
     const note = r.extra ? '<span class="mut small">tu parte de los gastos compartidos</span>' : r.over ? `<span class="state bad">▲ superado en ${eur(r.spent - r.budget)}</span>`
       : `<span class="mut small">queda ${eur(r.remaining)}</span>`;
     const main = `<div class="row1">${avatar(r.name)}<div class="meta"><div class="head"><span>${esc(r.name)}</span><span class="num">${eur(r.spent)}${r.extra ? '' : ` <span class="mut">/ ${eur(r.budget)}</span>`}</span></div>
-      ${r.extra ? '' : `<div class="bar ${bc}" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(p)}" aria-label="${esc(r.name)}"><i style="width:${p}%"></i></div>`}${note}</div></div>`;
+      ${r.extra ? '' : `<div class="bar ${bc}" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(p)}" aria-label="${esc(r.name)}"><i style="width:${p}%${bc ? '' : `;background:hsl(${hueOf(r.name)} 70% 52%)`}"></i></div>`}${note}</div></div>`;
     // Cada categoría con gasto: plegada (solo total); al tocar se despliega el detalle de cada gasto
     if (!r.extra && r.spent > 0) {
       const items = data.expenses.filter((e) => e.category === r.name && e.date.startsWith(`${cur.y}-${pad(cur.m)}`))
@@ -150,7 +175,7 @@ function viewMes() {
     return `<div class="cat">${main}</div>`;
   }).join('');
   return `${onboarding}
-  <section class="card"><div class="hero">
+  <section class="card heroc"><div class="hero">
     <svg class="ring" viewBox="0 0 100 100" role="img" aria-label="${pctShown}% del presupuesto gastado">
       <circle class="ring-bg" cx="50" cy="50" r="42"/>
       <circle class="ring-fg ${ringCls}" cx="50" cy="50" r="42" transform="rotate(-90 50 50)" stroke-dasharray="${(C * Math.min(1, s.pct)).toFixed(1)} ${C.toFixed(1)}"/>
@@ -170,20 +195,24 @@ function viewHist() {
   const prefix = `${cur.y}-${pad(cur.m)}`;
   const goalName = new Map(data.goals.map((g) => [g.id, g.name]));
   const list = [
-    ...data.expenses.map((e) => ({ type: 'expense', tag: 'Gasto', id: e.id, date: e.date, title: e.concept || e.category, sub: e.category, amount: `-${eur(e.amount)}` })),
+    ...data.expenses.map((e) => ({ type: 'expense', tag: 'Gasto', id: e.id, date: e.date, title: e.concept || e.category, sub: e.category, amount: `-${eur(e.amount)}`, n: e.amount })),
     ...data.incomes.map((i) => ({ type: 'income', tag: 'Ingreso', id: i.id, date: i.date, title: i.concept || 'Ingreso extra', sub: 'Ingreso extra', amount: `+${eur(i.amount)}` })),
     ...data.contributions.map((c) => ({ type: 'goal', tag: 'Aportación', id: c.id, date: c.date, title: goalName.get(c.goalId) || 'Objetivo', sub: c.concept || 'Aportación', amount: eur(c.amount) })),
     ...data.investments.map((i) => ({ type: 'invest', tag: 'Inversión', id: i.id, date: i.date, title: i.concept || 'Inversión', sub: 'Inversión', amount: eur(i.amount) })),
   ].filter((x) => x.date.startsWith(prefix)).sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
   const importBtn = `<button class="btn soft" data-act="import" style="width:100%;margin:8px 0 2px">${icon('file')}Importar extracto del banco (PDF)</button>`;
-  if (!list.length) return `${importBtn}<div class="empty">${icon('receipt')}<br>Sin movimientos este mes.<br>Pulsa + para añadir el primero.</div>`;
+  if (!list.length) return `${importBtn}<div class="empty">${icon('receipt')}<h3>Sin movimientos</h3><p>No hay nada este mes.<br>Pulsa + para añadir el primero.</p></div>`;
+  const dayTotal = new Map();
+  for (const e of list) if (e.n) dayTotal.set(e.date, (dayTotal.get(e.date) || 0) + e.n);
   let html = importBtn, day = '';
   for (const e of list) {
     if (e.date !== day) {
       day = e.date;
-      html += `<div class="day">${esc(new Date(`${e.date}T12:00:00`).toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' }))}</div>`;
+      const tot = dayTotal.get(day);
+      html += `<div class="day"><span>${esc(new Date(`${e.date}T12:00:00`).toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' }))}</span>${tot ? `<b>-${eur(tot)}</b>` : ''}</div>`;
     }
-    html += `<button class="item" data-type="${e.type}" data-id="${esc(e.id)}"><span>${avatar(e.sub)}<span><span class="t">${esc(e.title)}</span><small><span class="tag">${e.tag}</span>${esc(e.sub)}</small></span></span><b>${e.amount}</b></button>`;
+    const del = e.type === 'invest' ? '' : ` data-del-type="${e.type}" data-del-id="${esc(e.id)}"`;
+    html += `<div class="swipe"${del}><span class="swipe-bg">${icon('trash')}Borrar</span><button class="item" data-type="${e.type}" data-id="${esc(e.id)}"><span>${avatar(e.sub)}<span><span class="t">${esc(e.title)}</span><small><span class="tag">${e.tag}</span>${esc(e.sub)}</small></span></span><b>${e.amount}</b></button></div>`;
   }
   return html;
 }
@@ -682,8 +711,23 @@ $('#view').addEventListener('click', (e) => {
   openForm(it.dataset.type, it.dataset.id);
 });
 imp.init({ getData: () => data, save, render, catNames, shared });
+
+// Deslizar un movimiento a la izquierda para borrarlo (con "Deshacer").
+function quickDelete(type, id) {
+  const list = type === 'expense' ? data.expenses : type === 'income' ? data.incomes : type === 'goal' ? data.contributions : null;
+  const i = list ? list.findIndex((x) => x.id === id) : -1;
+  if (i < 0) return;
+  const [gone] = list.splice(i, 1);
+  save(); render();
+  toast('Borrado', 'Deshacer', () => { list.push(gone); save(); render(); });
+}
+initSwipe($('#view'), (el) => {
+  if (el.dataset.delSid) shared.quickDelete(el.dataset.delSid);
+  else if (el.dataset.delType) quickDelete(el.dataset.delType, el.dataset.delId);
+});
 $('#impFile').onchange = (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) imp.startImport(f); };
-document.querySelectorAll('.tabs button').forEach((b) => { b.onclick = () => { tab = b.dataset.tab; render(); }; });
+const enterView = () => { const v = $('#view'); v.classList.add('enter'); setTimeout(() => v.classList.remove('enter'), 650); };   // animación solo al cambiar de pestaña
+document.querySelectorAll('.tabs button').forEach((b) => { b.onclick = () => { tab = b.dataset.tab; render(); enterView(); }; });
 const shift = (d) => {
   if (appMode === 'shared') { shared.shift(d); render(); return; }
   cur.m += d; if (cur.m < 1) { cur.m = 12; cur.y--; } if (cur.m > 12) { cur.m = 1; cur.y++; } render();
