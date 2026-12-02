@@ -16,6 +16,7 @@ const SCREENS = {
   'ind:ajustes': ['Ajustes', [
     'Tu plan: sueldo, inversión mensual y presupuesto de cada categoría. Se guarda al escribir.',
     'Aquí también están tu cuenta, la copia de seguridad, exportar a Excel y los ajustes del lector de tickets.',
+    'Tus datos se sincronizan solos con la nube al cambiar algo y cada 2 minutos, y la app guarda copias automáticas en tu móvil que puedes restaurar.',
   ]],
   'shared:mes': ['Saldo con tu pareja', [
     'Muestra quién debe a quién: verde si te deben, naranja si debes. Se calcula con todos los gastos compartidos.',

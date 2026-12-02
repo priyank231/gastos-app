@@ -355,3 +355,32 @@ export function validateBackup(obj) {
       concept: String(c.concept || '').slice(0, 80) }));
   return d;
 }
+
+/**
+ * Combina los datos de este móvil con los de la nube SIN perder nada: unión por identificador de gastos, ingresos,
+ * aportaciones, inversiones, grandes gastos, objetivos y categorías. En un conflicto (mismo id) gana `local`
+ * (o la nube si `preferCloud`); los ajustes sueltos (sueldo, inversión mensual…) los fija el ganador.
+ * Limitación: un elemento borrado en un móvil puede reaparecer si el otro lo editó a la vez (nunca se pierde un dato).
+ */
+export function mergeData(local, cloud, preferCloud = false) {
+  const A = (preferCloud ? cloud : local) || defaultData();
+  const B = (preferCloud ? local : cloud) || defaultData();
+  const byKey = (key, a = [], b = []) => {
+    const m = new Map();
+    for (const x of b) m.set(x[key], x);
+    for (const x of a) m.set(x[key], x);                        // A gana en conflicto
+    return [...m.values()];
+  };
+  return {
+    ...A,
+    categories: byKey('name', A.categories, B.categories),
+    payments: byKey('id', A.payments, B.payments),
+    expenses: byKey('id', A.expenses, B.expenses),
+    incomes: byKey('id', A.incomes, B.incomes),
+    goals: byKey('id', A.goals, B.goals),
+    contributions: byKey('id', A.contributions, B.contributions),
+    investments: byKey('id', A.investments, B.investments),
+    rules: byKey('key', A.rules, B.rules).slice(-500),
+    imported: [...new Set([...(B.imported || []), ...(A.imported || [])])].slice(-5000),
+  };
+}

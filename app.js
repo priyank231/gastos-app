@@ -1,14 +1,15 @@
-import { MONTHS, SPREADS, paymentShare, eur, round2, pad, uid, localISO, defaultData, parseAmount, parsePlan, monthSummary,
+import { MONTHS, SPREADS, paymentShare, mergeData, eur, round2, pad, uid, localISO, defaultData, parseAmount, parsePlan, monthSummary,
   savingsStats, goalTotals, movementsCSV, parseMovementsCSV, applyMovements, renameCategory, deleteCategory, categoryUse, validateBackup, daysInMonth } from './core.js';
 import { buildBackup, parseBackup, describeBackup } from './backup.js';
 import { putPhoto, getPhoto, blobToDataURL, dataURLToBlob } from './photos.js';
-import { $, esc, dec, banner, toast, deliver, h2, icon, avatar, hueOf, APP_VERSION, updateApp, autoReadOn, setAutoRead,
+import { $, esc, dec, banner, toast, deliver, h2, icon, avatar, hueOf, confirmSheet, APP_VERSION, updateApp, autoReadOn, setAutoRead,
   setScanStatus, scanTicket, describeScan } from './ui.js';
 import * as shared from './shared-ui.js';
 import * as acct from './account-ui.js';
 import { initSwipe } from './swipe.js';
 import { initDrawer, initModeSwipe } from './drawer.js';
 import { showHelp } from './help.js';
+import { addSnap, listSnaps, getSnap, lastSnapAt } from './snaps.js';
 import * as imp from './import-ui.js';
 import { PERIODS, XLSX_MIME, periodBounds, allDates, buildMovements, buildSummary, periodCSV, toXlsx } from './exportxl.js';
 
@@ -254,6 +255,31 @@ function viewHist() {
   return html;
 }
 
+/** Copias automáticas en este móvil (una al día y otra antes de combinar o bajar cambios de la nube). */
+function snapCard() {
+  return `<section class="card set">${h2('Copias automáticas en este móvil', 'La app guarda sola una copia diaria de tus datos y otra antes de combinar o bajar cambios de la nube. Si algo sale mal, restaura una desde aquí: antes se guarda una copia de lo actual, así que siempre puedes volver. Se conservan las últimas 10 y no salen de tu móvil.')}
+    <div id="snapList" class="small mut">Cargando…</div>
+    <div class="row"><button class="btn" id="snapNow">Crear copia ahora</button></div></section>`;
+}
+async function loadSnaps() {
+  const box = $('#snapList');
+  if (!box) return;
+  const list = await listSnaps();
+  box.innerHTML = list.length ? list.map((s) => `<div class="mrow"><span><b>${esc(new Date(s.at).toLocaleString('es-ES', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))}</b><br><small class="mut">${esc(s.reason)} · ${s.counts.expenses} gastos, ${s.counts.incomes} ingresos</small></span><button class="link" data-snap="${s.id}">Restaurar</button></div>`).join('')
+    : 'Todavía no hay copias. Se crea una cada día.';
+  box.querySelectorAll('[data-snap]').forEach((b) => { b.onclick = () => restoreSnap(Number(b.dataset.snap)); });
+  const now = $('#snapNow');
+  if (now) now.onclick = async () => { await addSnap(data, 'Copia manual'); toast('Copia creada'); loadSnaps(); };
+}
+async function restoreSnap(id) {
+  const obj = await getSnap(id);
+  if (!obj) return toast('No se pudo leer esa copia');
+  const ok = await confirmSheet({ title: 'Restaurar copia', text: 'Se sustituyen tus datos actuales por los de esa copia. Antes se guarda una copia de lo actual, así que puedes volver.', ok: 'Restaurar' });
+  if (!ok) return;
+  await addSnap(data, 'Antes de restaurar');
+  data = validateBackup(obj); save(); render(); toast('Copia restaurada');
+}
+
 function viewAjustes() {
   const account = acct.accountCard();
   const cats = data.categories.map((c, i) => `<div class="cat-edit">
@@ -263,7 +289,7 @@ function viewAjustes() {
   const budgetTotal = round2(data.categories.reduce((a, c) => a + c.budget, 0));
   const goals = data.goals.map((g) => `<div class="budget-row"><span>${esc(g.name)} <button class="link" data-delgoal="${esc(g.id)}">quitar</button></span>
     <input data-goal="${esc(g.id)}" inputmode="decimal" aria-label="Meta de ${esc(g.name)}" placeholder="meta €" value="${g.target ? dec(g.target) : ''}"></div>`).join('');
-  return `${account}<section class="card set"><h2>Plan mensual</h2>
+  return `${account}${snapCard()}<section class="card set"><h2>Plan mensual</h2>
     <label>Sueldo / ingreso neto mensual (€)<input id="sIncome" inputmode="decimal" value="${data.income ? dec(data.income) : ''}"></label>
     <label>Inversión mensual (€) · se resta del libre<input id="sInvest" inputmode="decimal" value="${data.investment ? dec(data.investment) : ''}"></label>
     ${h2('Categorías y presupuesto mensual', 'Escribe encima del nombre para renombrar una categoría (se actualiza en todos sus gastos) o cambia su presupuesto. El icono de la papelera la borra: sus gastos se mueven a la categoría que elijas, no se pierde ninguno. Todo se guarda al escribir.', 'margin-top:18px')}${cats}
@@ -301,6 +327,7 @@ function viewAjustes() {
 
 function bindAjustes() {
   acct.bindAccount();
+  loadSnaps();
   const num = (el) => { const t = el.value.trim(); if (t === '') return 0; const n = Number(t.replace(',', '.')); return Number.isFinite(n) && n >= 0 ? round2(n) : null; };
   // Los importes se guardan MIENTRAS se escribe (en iPhone un campo puede no avisar de su cambio al tocar otra pestaña).
   const bindNum = (el, apply) => {
@@ -804,6 +831,11 @@ document.addEventListener('click', (e) => {
   if (e.target.closest('#updateApp, .upd')) updateApp();
 });
 shared.init({ render });
+// Copia automática diaria en este móvil (si hay datos y la última tiene más de 20 horas)
+(async () => {
+  if (data.expenses.length + data.incomes.length + data.investments.length + data.payments.length === 0) return;
+  if (Date.now() - (await lastSnapAt()) > 20 * 3600 * 1000) addSnap(data, 'Copia automática diaria');
+})();
 initDrawer({
   getState: () => { const p = acct.getProfile(); return { name: p?.name || 'Yo', email: p?.email || '', hasAccount: acct.hasAccount(), isLocal: acct.isLocal(), mode: appMode }; },
   setMode: (m) => setMode(m, m === 'shared' ? 'from-right' : 'from-left'),
@@ -825,6 +857,8 @@ acct.init({
   setData: (obj) => { data = validateBackup(obj); persist(); render(); },     // viene de la nube: se guarda sin volver a subirlo
   wipe: () => { data = defaultData(); persist(); shared.setState({}); },
   onSignedIn: () => { shared.kickSync(); render(); },
+  snapshot: (reason) => addSnap(data, reason),
+  merge: (cloudData) => { data = validateBackup(mergeData(data, cloudData, false)); persist(); render(); },     // viene de la nube: se guarda sin volver a subirlo
 });
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});

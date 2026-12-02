@@ -13,7 +13,7 @@ const readProfile = () => { try { return JSON.parse(get(K.profile)) || null; } c
 
 let profile = readProfile();           // { uid, name, email } | { local: true, name } | null
 let user = null;                       // usuario de Firebase (null si no hay sesión o aún no se ha restaurado)
-let ctx = { render() {}, getData: () => ({}), setData() {}, hasData: () => false, wipe() {}, onSignedIn() {} };
+let ctx = { render() {}, getData: () => ({}), setData() {}, hasData: () => false, wipe() {}, onSignedIn() {}, snapshot: async () => {}, merge() {} };
 let mode = 'signup';
 let status = 'off', unwatch = null, upTimer = 0, uploading = false, lastUploadAt = 0, busyDownload = false;
 const STATUS = { off: 'Sin conexión con la nube', connecting: 'Conectando…', ok: 'Guardado en la nube ✓', error: 'No se pudo conectar. Se reintentará solo.' };
@@ -142,6 +142,7 @@ export function accountCard() {
   return `<section class="card set"><h2>Cuenta</h2>
     <div class="acct"><b>${esc(profile.name)}</b><small>${esc(profile.email)}</small></div>
     <div class="small" id="acStatus" role="status" style="margin-top:8px">${esc(statusLabel())}</div>
+    <p class="small mut" style="margin:6px 0 0">Tus datos se guardan en este móvil y en la nube: se actualizan solos al cambiar algo y cada 2 minutos.</p>
     ${unverified ? `<p class="small warnmsg" style="margin:10px 0 0">Falta verificar tu correo (lo necesitas para aceptar invitaciones). Revisa tu bandeja y la carpeta de spam.</p>
       <div class="row"><button class="btn" id="acResend">Reenviar correo</button><button class="btn" id="acCheck">Ya lo verifiqué</button></div>` : ''}
     <div class="row"><button class="btn primary" id="acSync">Subir mis datos ahora</button></div>
@@ -220,9 +221,18 @@ export function touch() {                // lo llama la app tras cada guardado l
 async function upload() {
   if (!user || !hasAccount() || uploading) { if (uploading) touch(); return; }
   uploading = true;
-  const at = num(K.localAt) || Date.now();
-  lastUploadAt = at;
+  let at = num(K.localAt) || Date.now();
   try {
+    // Si otro móvil cambió la nube desde nuestra última sincronización, se COMBINA antes de subir (así no se pisa nada)
+    const meta = await cloud.getMeta(user.uid);
+    if (meta && meta.updated > num(K.syncAt)) {
+      const cloudData = JSON.parse(await cloud.download(user.uid, meta.n));
+      await ctx.snapshot('Antes de combinar con la nube');
+      ctx.merge(cloudData);                                   // en conflicto gana lo de este móvil
+      at = Date.now(); put(K.localAt, at);
+      toast('Se combinaron tus datos con los cambios de otro móvil.', null, null, 6000);
+    }
+    lastUploadAt = at;
     await cloud.upload(user.uid, JSON.stringify(ctx.getData()), at);
     put(K.syncAt, at);
     setStatus('ok');
@@ -234,6 +244,7 @@ async function download(meta) {
   busyDownload = true;
   try {
     const json = await cloud.download(user.uid, meta.n);
+    if (ctx.hasData()) await ctx.snapshot('Antes de bajar cambios de la nube');
     ctx.setData(JSON.parse(json));
     put(K.syncAt, meta.updated); put(K.localAt, meta.updated);
     setStatus('ok');
@@ -252,11 +263,8 @@ async function startCloud() {
       await upload();                                         // primera vez de esta cuenta: se sube lo de este móvil
     } else if (meta.updated > syncAt) {
       const neverSynced = syncAt === 0 && localAt === 0 && ctx.hasData();
-      if (localAt > syncAt || neverSynced) {
-        const useCloud = confirm('Hay datos en este móvil y también en la nube de tu cuenta.\n\nAceptar: usar los de la nube (se sustituyen los de este móvil).\nCancelar: quedarte con los de este móvil y subirlos a la nube.');
-        if (!useCloud) { put(K.localAt, Date.now()); await upload(); }
-        else await download(meta);
-      } else await download(meta);
+      if (localAt > syncAt || neverSynced) { if (neverSynced) put(K.localAt, Date.now()); await upload(); }   // upload combina con la nube sin perder nada
+      else await download(meta);
     } else if (localAt > syncAt) await upload();
     else setStatus('ok');
     stopWatch();
@@ -267,6 +275,18 @@ async function startCloud() {
   } catch { setStatus('error'); }
 }
 
-const retry = () => { if (user && hasAccount() && status !== 'ok') startCloud(); };
+// Cada 2 minutos (con la app abierta) se comprueba la nube: sube lo pendiente y baja lo que haya cambiado en otro móvil.
+async function tick() {
+  if (!user || !hasAccount() || document.hidden || navigator.onLine === false || uploading || busyDownload) return;
+  try {
+    const meta = await cloud.getMeta(user.uid);
+    const syncAt = num(K.syncAt);
+    if (num(K.localAt) > syncAt) await upload();
+    else if (meta && meta.updated > syncAt) await download(meta);
+    else setStatus('ok');
+  } catch { setStatus('error'); }
+}
+setInterval(tick, 120000);
+const retry = () => { if (user && hasAccount()) { if (status === 'ok') tick(); else startCloud(); } };
 window.addEventListener('online', retry);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') retry(); });
