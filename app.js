@@ -297,7 +297,8 @@ function bindAjustes() {
   $('#sRestore').onchange = (e) => restoreFull(e);
   $('#sCsvIn').onchange = (e) => importCsv(e);
   $('#sWipe').onclick = () => {
-    if (prompt('Se borrarán TODOS los datos de este dispositivo. Escribe BORRAR para confirmar') === 'BORRAR') {
+    const cloudNote = acct.hasAccount() ? ' Como tienes cuenta, TAMBIÉN se borrarán de la nube y de tus otros móviles.' : '';
+    if (prompt(`Se borrarán TODOS los datos de tu modo individual.${cloudNote} Escribe BORRAR para confirmar`) === 'BORRAR') {
       data = defaultData(); save(); render(); toast('Datos borrados');
     }
   };
