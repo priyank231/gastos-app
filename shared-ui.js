@@ -43,9 +43,12 @@ const savePushed = () => { try { localStorage.setItem(PUSHED_KEY, JSON.stringify
 let syncGroup = '', synced = false, stopSync = null, syncStatus = 'off', pushTimer = 0, pushing = false, dirty = false, membersPushed = '';
 const STATUS = { off: 'Sin sincronizar', connecting: 'Conectando…', ok: 'Sincronizado ✓', cache: 'Sin conexión: se enviará al volver',
   error: 'No se pudo conectar. Se reintentará solo.' };
-const syncLabel = () => STATUS[syncStatus];
+let lastOk = 0;
+try { lastOk = Number(localStorage.getItem('gastos.sync.last')) || 0; } catch { /* opcional */ }
+const syncLabel = () => STATUS[syncStatus] + (syncStatus === 'ok' && lastOk ? ` · ${new Date(lastOk).toLocaleString('es-ES', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}` : '');
 function setSyncStatus(s) {
   syncStatus = s;
+  if (s === 'ok') { lastOk = Date.now(); try { localStorage.setItem('gastos.sync.last', String(lastOk)); } catch { /* opcional */ } }
   const el = document.getElementById('syncState');
   if (el) el.textContent = syncLabel();
 }
@@ -156,9 +159,9 @@ function setupView() {
     <label>Tu nombre<input id="gMe" maxlength="30" placeholder="Ej. Priyank"></label>
     <label>Nombre de tu pareja<input id="gPartner" maxlength="30" placeholder="Ej. Bea"></label>
     <div class="row"><button class="btn primary" id="gCreate">Crear grupo</button></div></section>
-  <section class="card set">${h2('O unirte con el código', 'Si tu pareja ya creó el grupo, pídele el código (Ajustes → Sincronización) y pégalo aquí. No crees otro grupo: os saldría cada uno por su lado.')}
+  <section class="card set">${h2('Unirte o recuperar con el código', 'Sirve para unirte al grupo de tu pareja y también para recuperar tus gastos en un móvil nuevo: están guardados en la nube. El código está en Ajustes → Sincronización del otro móvil. No crees otro grupo: os saldría cada uno por su lado.')}
     <label>Código del grupo<input id="gCode" autocapitalize="off" autocomplete="off" placeholder="Pega el código"></label>
-    <div class="row"><button class="btn primary" id="gJoinCode">Unirme con el código</button></div></section>
+    <div class="row"><button class="btn primary" id="gJoinCode">Continuar con el código</button></div><div id="gWho"></div></section>
   <details class="card adv"><summary>Avanzado: unirme con un archivo</summary><p class="small mut">Solo si no funciona el código (Ajustes → Avanzado de tu pareja).</p>
     <input type="file" id="gJoin" accept="${FILE_ACCEPT}">
     ${pasteBox('gPaste', 'gPasteBtn', 'Unirme con el texto')}</details>`;
@@ -203,7 +206,7 @@ function ajustesView() {
   return `<section class="card set">${h2('Nombres', 'Tu nombre lo ve tu pareja tal cual lo escribas.')}
       <label>Tu nombre<input id="aMe" maxlength="30" value="${esc(me.name)}"></label>
       <label>Tu pareja<input id="aPartner" maxlength="30" value="${esc(p.name)}"></label></section>
-    <section class="card set">${h2('Sincronización', 'Los gastos se envían y reciben solos entre los dos móviles. Para unir a tu pareja, mándale este código (es la llave del grupo: no lo compartas con nadie más). Las fotos de tickets no se sincronizan.')}
+    <section class="card set">${h2('Sincronización y copia en la nube', 'Cada gasto compartido se guarda solo en la nube y se actualiza en los dos móviles: es tu copia de seguridad. Si cambias de móvil o lo pierdes, instala la app, entra en Compartido y pega este código. Guárdalo en un sitio seguro (es la llave del grupo: no lo compartas con nadie más). Las fotos de tickets no se guardan en la nube.')}
       <div class="small" id="syncState" role="status">${esc(syncLabel())}</div>
       <label>Código del grupo<input id="aCode" readonly value="${esc(S.groupId)}"></label>
       <div class="row"><button class="btn" id="aCopyCode">Copiar código</button></div></section>
@@ -276,16 +279,21 @@ export function afterRender(tab) {
 
 async function joinWithCode() {
   const code = $('#gCode').value.trim();
+  const box = $('#gWho');
+  box.replaceChildren();
   try {
     const g = await sync.fetchGroup(code);
     const members = Array.isArray(g?.members) ? g.members.map((m) => ({ id: String(m?.id || ''), name: String(m?.name || '').slice(0, 30) || '?' })) : [];
-    const me = members.find((m) => m.id && m.id !== g.creator);
-    if (members.length !== 2 || !me) throw new Error('Código no válido');
-    const other = members.find((m) => m.id === g.creator);
-    if (!confirm(`Te unes al grupo de ${other?.name || 'tu pareja'} como "${me.name}". ¿Continuar?`)) return;
-    S = validateShared({ ...defaultShared(), groupId: code, members, meId: me.id });
-    save(); rerender(); ensureSync();
-    toast('Te uniste al grupo. Los gastos llegarán en unos segundos.', null, null, 8000);
+    if (members.length !== 2 || members.some((m) => !m.id)) throw new Error('Código no válido');
+    box.innerHTML = `<p class="small mut" style="margin:14px 0 0">Código correcto. ¿Quién eres?</p>
+      <div class="row">${members.map((m) => `<button class="btn primary" data-who="${esc(m.id)}">Soy ${esc(m.name)}</button>`).join('')}</div>`;
+    box.querySelectorAll('[data-who]').forEach((b) => {
+      b.onclick = () => {
+        S = validateShared({ ...defaultShared(), groupId: code, members, meId: b.dataset.who });
+        save(); rerender(); ensureSync();
+        toast('Listo. Tus gastos se están descargando de la nube.', null, null, 8000);
+      };
+    });
   } catch (err) { toast(err.message === 'Código no válido' ? err.message : 'No se pudo comprobar el código (¿hay conexión?)', null, null, 8000); }
 }
 

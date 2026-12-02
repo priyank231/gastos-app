@@ -33,9 +33,16 @@ Si cambias archivos, sube `VERSION` en `sw.js` y `APP_VERSION` en `ui.js`.
 
 ## 5. Con Claude Code en el otro PC
 Abre la carpeta del repo y dile: "Lee README.md y CONTINUAR.md y sigue el proyecto".
-Estado actual: v9 (individual, compartido, OCR de tickets, importar extracto Trade Republic, copia completa, Excel por periodo).
+Estado actual: v13 (individual, compartido con sincronizacion Firebase, tema claro/oscuro/auto, estilo iOS, OCR de tickets mejorado, importar extracto Trade Republic, copia completa, Excel por periodo).
+Explicacion completa (incluye Firebase): `docs/Explicacion_Proyecto_Gastos.docx`.
+
+## 5b. Firebase (modo compartido)
+- Proyecto `gastos-pareja-42b1f`, Firestore en eur3. Config web en `sync.js`.
+- Reglas: pega `firestore.rules` en Firebase -> Firestore -> Reglas -> Publicar (hay que volver a publicar si cambian).
+- Cada grupo se identifica por su codigo (UUID); es la llave de acceso, no se comparte.
 
 ## 6. Pendientes
+- Probar sincronizacion con dos moviles reales.
 - Lector de extractos imagin (hace falta un PDF de muestra SIN IBAN ni nombres).
 - Probar en iPhone real: camara, OCR, compartir a WhatsApp, Excel.
 - PDF de Trade Republic con texto real (solo se probo uno en imagen).
