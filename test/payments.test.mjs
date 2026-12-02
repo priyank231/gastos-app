@@ -47,3 +47,31 @@ test('validateBackup conserva plazo libre y sentido; los antiguos quedan como "a
   assert.equal(by('b').spread, 12);
   assert.equal(by('c').spread, 1);
 });
+
+import { paymentWindow } from '../core.js';
+
+test('paymentWindow: repartir después, cuota 3 de 6 y mes de pago', () => {
+  const p = { ...base, spread: 6, dir: 'after', month: 12, year: 2026 };      // pagado en dic 2026, cuotas dic..may
+  const w = paymentWindow(p, 2027, 2);
+  assert.equal(w.state, 'active');
+  assert.equal(w.k, 3);
+  assert.equal(w.payIdx, 2026 * 12 + 11);
+  assert.equal(w.end, 2027 * 12 + 4);                                         // mayo 2027
+});
+
+test('paymentWindow: ahorrar antes, el pago es el último mes de la ventana', () => {
+  const p = { ...base, spread: 6, dir: 'before', month: 6, year: 2026 };      // ahorro ene..jun
+  const w = paymentWindow(p, 2026, 6);
+  assert.equal(w.k, 6);
+  assert.equal(w.start, 2026 * 12 + 0);
+  assert.equal(w.end, w.payIdx);
+});
+
+test('paymentWindow: futuro, pasado y repetición anual', () => {
+  const p = { ...base, spread: 3, dir: 'after', month: 6, year: 2026 };
+  assert.equal(paymentWindow(p, 2026, 1).state, 'future');
+  assert.equal(paymentWindow(p, 2026, 12).state, 'past');
+  const r = { ...p, repeat: true };
+  assert.equal(paymentWindow(r, 2027, 7).state, 'active');                    // vuelve el año siguiente
+  assert.equal(paymentWindow(r, 2027, 7).k, 2);
+});

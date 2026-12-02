@@ -384,3 +384,22 @@ export function mergeData(local, cloud, preferCloud = false) {
     imported: [...new Set([...(B.imported || []), ...(A.imported || [])])].slice(-5000),
   };
 }
+
+/**
+ * Calendario de un gran gasto respecto al mes (y, m): { state: 'active'|'future'|'past', payIdx, start, end, n, k }.
+ * Los índices son año*12+(mes-1). `k` es el número de cuota del mes (solo si está activo).
+ * Elige la ventana activa; si no hay, la próxima; si ya pasaron todas, la última.
+ */
+export function paymentWindow(p, y, m) {
+  const idx = y * 12 + (m - 1);
+  const last = p.repeat ? Math.max(y + 1, p.year) : p.year;
+  const after = p.dir === 'after';
+  const wins = [];
+  for (let py = p.year; py <= last; py++) {
+    const payIdx = py * 12 + (p.month - 1);
+    const start = after ? payIdx : payIdx - (p.spread - 1);
+    const end = after ? payIdx + p.spread - 1 : payIdx;
+    wins.push({ payIdx, start, end, n: p.spread, k: idx - start + 1, state: idx < start ? 'future' : idx > end ? 'past' : 'active' });
+  }
+  return wins.find((w) => w.state === 'active') || wins.find((w) => w.state === 'future') || wins[wins.length - 1];
+}

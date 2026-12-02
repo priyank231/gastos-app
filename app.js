@@ -1,4 +1,4 @@
-import { MONTHS, SPREADS, paymentShare, mergeData, eur, round2, pad, uid, localISO, defaultData, parseAmount, parsePlan, monthSummary,
+import { MONTHS, SPREADS, paymentShare, paymentWindow, mergeData, eur, round2, pad, uid, localISO, defaultData, parseAmount, parsePlan, monthSummary,
   savingsStats, goalTotals, movementsCSV, parseMovementsCSV, applyMovements, renameCategory, deleteCategory, categoryUse, validateBackup, daysInMonth } from './core.js';
 import { buildBackup, parseBackup, describeBackup } from './backup.js';
 import { putPhoto, getPhoto, blobToDataURL, dataURLToBlob } from './photos.js';
@@ -159,13 +159,32 @@ function goalsCard() {
   return `<section class="card">${h2('Objetivos de ahorro', 'Dinero que apartas para un objetivo (un viaje, por ejemplo). Añade aportaciones con el botón + y fija la meta en Ajustes.')}${rows}</section>`;
 }
 
-/** Grandes gastos: los que afectan al mes que miras, con su cuota mensual, y acceso rápido para añadir uno. */
+const idxLabel = (i) => monthLabel(Math.floor(i / 12), (i % 12) + 1);
+
+/** Grandes gastos: cuándo se pagó, cuántas cuotas y de qué mes a qué mes, con el importe de la cuota de este mes. */
 function bigCard() {
-  const all = data.payments.map((p) => ({ p, share: paymentShare(p, cur.y, cur.m) }));
+  const all = data.payments.map((p) => ({ p, w: paymentWindow(p, cur.y, cur.m), share: paymentShare(p, cur.y, cur.m) }));
   const active = all.filter((x) => x.share > 0);
-  const row = ({ p, share }) => `<button class="item" data-pay="${esc(p.id)}"><span>${avatar(p.category)}<span><span class="t">${esc(p.name)}</span><small>${esc(p.category)} · ${MONTHS[p.month - 1].slice(0, 3)} ${p.year} · ${spreadLabel(p.spread)} · ${p.dir === 'after' ? 'repartido después' : 'ahorrado antes'}${p.repeat ? ' · cada año' : ''}</small></span></span><b>${share > 0 ? `${eur(share)}/mes` : eur(p.amount)}</b></button>`;
-  return `<section class="card">${h2('Grandes gastos', 'Un pago grande (seguro, vacaciones, un electrodoméstico…) repartido en los meses que elijas, para no notar el golpe. «Repartir después»: ya lo pagaste y lo cuentas en cuotas mensuales desde ese mes. «Ahorrar antes»: lo vas apartando los meses anteriores al pago. Toca uno para editarlo o borrarlo.')}
-    ${active.length ? active.map(row).join('') : '<p class="small mut" style="margin:0 0 4px">Ningún gran gasto cuenta en este mes.</p>'}
+  const row = ({ p, w, share }) => {
+    const after = p.dir === 'after';
+    const paid = `${after ? 'Pagado' : 'Se paga'} en <b>${idxLabel(w.payIdx)}</b> · total ${eur(p.amount)}`;
+    let plan, right, bar = '';
+    if (w.state === 'active') {
+      plan = `Cuota <b>${w.k} de ${w.n}</b> · de ${idxLabel(w.start)} a ${idxLabel(w.end)}`;
+      right = `<b>${eur(share)}<small>/mes</small></b>`;
+      bar = `<span class="pbar" aria-hidden="true"><i style="width:${Math.round((w.k / w.n) * 100)}%"></i></span>`;
+    } else {
+      plan = `${w.state === 'future' ? 'Empieza en' : 'Terminó en'} ${idxLabel(w.state === 'future' ? w.start : w.end)} · ${w.n === 1 ? 'un solo mes' : `${w.n} cuotas de ${eur(p.amount / w.n)}`}`;
+      right = `<b>${eur(p.amount)}</b>`;
+    }
+    return `<button class="item big" data-pay="${esc(p.id)}"><span>${avatar(p.category)}<span><span class="t">${esc(p.name)}</span><small>${paid}</small><small>${plan}${p.repeat ? ' · cada año' : ''}</small>${bar}</span></span>${right}</button>`;
+  };
+  const sum = active.reduce((a, x) => a + x.share, 0);
+  const lead = active.length
+    ? `<p class="bigsum">Este mes cuentan <b>${eur(sum)}</b> de grandes gastos <span class="mut">(${active.length})</span>.</p>`
+    : '<p class="small mut" style="margin:0 0 6px">Ningún gran gasto cuenta en este mes.</p>';
+  return `<section class="card">${h2('Grandes gastos', 'Un pago grande (seguro, vacaciones, un electrodoméstico…) repartido en cuotas mensuales para no notar el golpe. Cada fila dice en qué mes se paga, cuántas cuotas son y de qué mes a qué mes. «Pagado»: ya lo pagaste y lo cuentas en cuotas desde ese mes. «Se paga»: lo vas apartando los meses anteriores al pago. Toca uno para editarlo o borrarlo.')}
+    ${lead}${active.map(row).join('')}
     <div class="row"><button class="btn primary" data-act="addpay">${icon('plus')}Añadir gran gasto</button></div>
     ${all.length > active.length ? `<details class="adv" style="margin-top:12px"><summary>Ver todos (${all.length})</summary>${all.map(row).join('')}</details>` : ''}</section>`;
 }
@@ -222,8 +241,8 @@ function viewMes() {
     ${legend ? `<div class="legend">${legend}</div>` : ''}
     <div class="kpis tiles">
       <div class="kpi" style="--th:28"><span>Gastado</span><b>${eur(s.spent)}</b></div>
-      <div class="kpi" style="--th:268"><span>Presupuesto</span><b>${eur(s.budget)}</b></div>
-      <div class="kpi" style="--th:185"><span>${s.daysLeft > 0 ? `Por día (${s.daysLeft} días)` : 'Días restantes'}</span><b>${s.daysLeft > 0 ? eur(s.daily) : '0'}</b></div>
+      <div class="kpi" style="--th:285"><span>Presupuesto</span><b>${eur(s.budget)}</b></div>
+      <div class="kpi" style="--th:335"><span>${s.daysLeft > 0 ? `Por día (${s.daysLeft} días)` : 'Días restantes'}</span><b>${s.daysLeft > 0 ? eur(s.daily) : '0'}</b></div>
       <div class="kpi" style="--th:145"><span>Libre tras plan e inversión</span><b>${data.income ? eur(s.free) : '-'}</b></div>
     </div></section>
   ${savingsCard(s)}${goalsCard()}${bigCard()}
