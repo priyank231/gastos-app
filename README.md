@@ -38,10 +38,10 @@ siempre lo revisas antes de guardar; si no se puede leer, lo rellenas a mano.
   Exporta tambien CSV con fechas y local para Excel. Las fotos se guardan comprimidas en cada movil y van dentro del archivo si lo eliges.
 
 ### Como empezar el modo compartido
-1. **Tu**: Compartido -> pon vuestros nombres -> Crear grupo -> Saldo -> *Enviar para fusionar* y mandaselo.
-2. **Tu pareja**: Compartido -> *Unirte con su archivo* (NO crea otro grupo). Desde ahi, "yo" es ella automaticamente.
-3. Cada cierto tiempo (fin de semana o mes): cada uno exporta y el otro importa (Ajustes -> *Recibir de tu pareja*). Reimportar el mismo archivo no duplica nada.
-4. Si no se pueden abrir archivos (por ejemplo, llegan por WhatsApp): **Copiar texto** (sin fotos) y **pegarlo** en Ajustes -> *Recibir*. Acepta el texto aunque venga con frases alrededor.
+1. **Tu**: Compartido -> vuestros nombres -> *Crear grupo* -> *Enviar invitación* (WhatsApp).
+2. **Tu pareja**: abre el enlace, crea su cuenta o entra, y queda unida (sin codigos ni verificar correo). En iPhone con la app instalada: copiar el enlace y *Pegar el enlace y unirme*.
+3. **Liquidar**: Saldo -> *Liquidar* (todo, la mitad u otra cantidad). Cada pago guarda quien, cuanto, cuando, quien lo registro y lo pendiente.
+4. **Control**: *Excel del historial* (Resumen, Historial con lo borrado, Liquidaciones).
 
 ## Que hace (modo individual)
 - **Boton +** con tres pestanas: **Gasto**, **Ingreso extra** (paga extra, regalos...) y **Aportacion** a un objetivo de ahorro (p. ej. "Viaje", tu eliges importe, fecha y objetivo).
@@ -85,12 +85,12 @@ En Ajustes -> *Exportar a Excel por periodo*: **Hoy, Semana, Mes, Año o Todo** 
 npm test                     # logica pura (core.js) con node --test
 python -m http.server 8099   # y abre http://127.0.0.1:8099
 ```
-Estructura: `core.js`, `shared.js`, `ticket.js` y `statement.js` (lógica, probadas) · `app.js` (individual) · `shared-ui.js` (compartido) · `ui.js` · `ocr.js` (lector de tickets) · `pdfread.js` (PDF/OCR) · `import-ui.js` (extractos) · `exportxl.js` (Excel por periodo) · `backup.js` (copia completa) · `photos.js` (IndexedDB) · `sw.js` (offline, red primero) · `styles.css` · `index.html`.
+Estructura: `core.js`, `shared.js`, `ticket.js` y `statement.js` (lógica, probadas) · `app.js` (individual) · `shared-ui.js` (compartido) · `ui.js` · `ocr.js` (lector de tickets) · `pdfread.js` (PDF/OCR) · `import-ui.js` (extractos) · `exportxl.js` (Excel por periodo e historial) · `invite.js` (enlaces de invitación) · `backup.js` (copia completa) · `photos.js` (IndexedDB) · `sw.js` (offline, red primero) · `styles.css` · `index.html`.
 Para continuar desde otro PC ver `CONTINUAR.md`.
 Los datos antiguos (v1) se migran solos al abrir la nueva version.
 
 ## Limitaciones
-- **Compartido no es en tiempo real**: hay que intercambiar archivos. Si los dos editan el MISMO gasto antes de fusionar, gana la edicion mas reciente segun el reloj de cada movil.
+- **Sincronizacion**: Firebase en tiempo real. Si los dos editan el MISMO gasto sin conexion, gana la edicion mas reciente segun el reloj de cada movil.
 - La lectura de tickets y de PDF necesita conexión la primera vez (lector ~7 MB + visor de PDF) y es aproximada.
 - Extractos: solo Trade Republic por ahora; un PDF con texto real de Trade Republic no se ha probado (solo uno en imagen).
 - Las categorias del modo compartido son fijas (Super, Comida fuera, Casa, Ocio, Viajes, Otros).

@@ -20,7 +20,8 @@ const SCREENS = {
   ]],
   'shared:mes': ['Saldo con tu pareja', [
     'Muestra quién debe a quién: verde si te deben, naranja si debes. Se calcula con todos los gastos compartidos.',
-    '«Registrar pago entre vosotros» anota cuando os pagáis, para dejar el saldo a cero.',
+    '«Liquidar» registra un pago, total o parcial. Debajo ves cada pago: quién, cuánto, cuándo y lo que quedó pendiente.',
+    '«Excel del historial» guarda todos los movimientos, incluidos los borrados.',
     'La barra indica quién ha pagado más en el periodo elegido (semana, mes o todo).',
   ]],
   'shared:hist': ['Movimientos compartidos', [
@@ -28,7 +29,7 @@ const SCREENS = {
     'Se actualizan solos en los dos móviles. Un punto naranja en «Compartido» avisa de cambios nuevos.',
   ]],
   'shared:ajustes': ['Ajustes del compartido', [
-    'Nombres, código del grupo e invitación a tu pareja por correo.',
+    'Nombres, invitación por enlace, código del grupo y Excel del historial.',
     'En «Avanzado» queda la copia manual por archivo, por si algún día cambia el servidor.',
   ]],
 };

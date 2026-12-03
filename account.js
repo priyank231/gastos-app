@@ -21,7 +21,6 @@ export async function signUp(name, email, pass) {
   const { lib, auth } = await getAuthKit();
   const cred = await lib.createUserWithEmailAndPassword(auth, email, pass);
   await lib.updateProfile(cred.user, { displayName: name }).catch(() => {});
-  await lib.sendEmailVerification(cred.user).catch(() => {});
   return cred.user;
 }
 export async function signIn(email, pass) {
@@ -35,18 +34,6 @@ export async function signOut() {
 export async function resetPassword(email) {
   const { lib, auth } = await getAuthKit();
   await lib.sendPasswordResetEmail(auth, email);
-}
-export async function resendVerification() {
-  const { lib, auth } = await getAuthKit();
-  if (auth.currentUser) await lib.sendEmailVerification(auth.currentUser);
-}
-/** Recarga el usuario y su token (tras verificar el correo). Devuelve el usuario actualizado o null. */
-export async function refreshUser() {
-  const { auth } = await getAuthKit();
-  if (!auth.currentUser) return null;
-  await auth.currentUser.reload();
-  await auth.currentUser.getIdToken(true);
-  return auth.currentUser;
 }
 /** Avisa del usuario actual (null si no hay sesión). Devuelve la función para dejar de escuchar. */
 export async function onUser(cb) {

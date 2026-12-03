@@ -5,17 +5,18 @@ import { round2, pad, uid } from './core.js';
 
 export const SHARED_CATS = ['Súper', 'Comida fuera', 'Casa', 'Ocio', 'Viajes', 'Otros'];
 export const EXPORT_APP = 'gastos-compartido';
+export const PAY_METHODS = ['Bizum', 'Efectivo', 'Transferencia', 'Otro'];
 const isDate = (s) => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s);
 
 export function defaultShared() {
-  return { version: 1, groupId: '', meId: '', members: [], entries: [] };
+  return { version: 1, groupId: '', meId: '', inviteKey: '', members: [], entries: [] };
 }
 
 /** Crea el grupo en ESTE movil: yo y mi pareja (su id real se enlaza cuando importe un archivo mio). */
 export function createGroup(myName, partnerName) {
   const me = { id: uid(), name: (myName || '').trim().slice(0, 30) || 'Yo' };
   const partner = { id: uid(), name: (partnerName || '').trim().slice(0, 30) || 'Pareja' };
-  return { ...defaultShared(), groupId: globalThis.crypto?.randomUUID?.() || uid(), meId: me.id, members: [me, partner] };
+  return { ...defaultShared(), groupId: globalThis.crypto?.randomUUID?.() || uid(), inviteKey: globalThis.crypto?.randomUUID?.() || '', meId: me.id, members: [me, partner] };
 }
 
 export const partnerOf = (s) => s.members.find((m) => m.id !== s.meId);
@@ -30,6 +31,49 @@ export function balance(s) {
   let cents = 0;
   for (const e of active(s)) cents += e.payerId === s.meId ? owedCents(e) : -owedCents(e);
   return round2(cents / 100);
+}
+
+// ---------- liquidaciones ----------
+/** Deuda pendiente: { amount, from (quien debe), to (quien cobra) } o null si estáis en paz. */
+export function debt(s) {
+  const b = balance(s);
+  if (!b) return null;
+  const partner = partnerOf(s).id;
+  return b > 0 ? { amount: b, from: partner, to: s.meId } : { amount: -b, from: s.meId, to: partner };
+}
+
+/** Pago total o parcial de la deuda. Lanza Error si no hay deuda o el importe no es válido. */
+export function makeSettlement(s, { amount, date, method = '', note = '', now = Date.now(), id = uid() }) {
+  const d = debt(s);
+  if (!d) throw new Error('No hay nada que liquidar');
+  const a = round2(Number(amount));
+  if (!(a > 0)) throw new Error('Escribe un importe mayor que 0');
+  if (a > d.amount) throw new Error('No puedes pagar más de lo que se debe');
+  if (!isDate(date)) throw new Error('Elige una fecha');
+  return { id, date, amount: a, place: '', category: 'Liquidación', note: String(note).trim().slice(0, 120),
+    payerId: d.from, payerPct: 0, settle: true, method: PAY_METHODS.includes(method) ? method : '',
+    by: s.meId, delBy: '', at: now, debtBefore: d.amount, photoId: '', updated: now, deleted: false };
+}
+
+/**
+ * Historial completo (incluye lo borrado), del más antiguo al más nuevo, con el saldo acumulado tras cada movimiento
+ * (positivo = mi pareja me debe). Lo borrado se lista pero no cuenta.
+ */
+export function history(s) {
+  let cents = 0;
+  return [...s.entries].sort((a, b) => a.date.localeCompare(b.date) || (a.at || a.updated) - (b.at || b.updated))
+    .map((e) => {
+      if (!e.deleted) cents += e.payerId === s.meId ? owedCents(e) : -owedCents(e);
+      return { entry: e, balance: round2(cents / 100) };
+    });
+}
+
+/** Liquidaciones activas, la más reciente primero, con lo que se debía y lo que quedó pendiente al registrarlas. */
+export function settlements(s) {
+  return history(s).filter(({ entry: e }) => e.settle && !e.deleted).reverse().map(({ entry: e }) => ({
+    entry: e, debtBefore: e.debtBefore || null,
+    rest: e.debtBefore ? Math.max(0, round2(e.debtBefore - e.amount)) : null,
+  }));
 }
 
 // ---------- periodos ----------
@@ -80,7 +124,10 @@ export function normEntry(e, memberIds) {
     place: String(e.place || '').slice(0, 60), category: String(e.category || 'Otros').slice(0, 40),
     note: String(e.note || '').slice(0, 120), payerId: e.payerId,
     payerPct: Number.isInteger(pct) && pct >= 0 && pct <= 100 ? pct : 50,
-    settle: !!e.settle, photoId: typeof e.photoId === 'string' ? e.photoId.slice(0, 40) : '',
+    settle: !!e.settle, method: PAY_METHODS.includes(e.method) ? e.method : '',
+    by: memberIds.includes(e.by) ? e.by : '', delBy: memberIds.includes(e.delBy) ? e.delBy : '',
+    at: Number(e.at) > 0 ? Number(e.at) : 0, debtBefore: Number(e.debtBefore) > 0 ? round2(Number(e.debtBefore)) : 0,
+    photoId: typeof e.photoId === 'string' ? e.photoId.slice(0, 40) : '',
     updated: Number(e.updated) || 0, deleted: !!e.deleted,
   };
 }
@@ -90,6 +137,7 @@ export function validateShared(obj) {
   if (!obj || typeof obj !== 'object') throw new Error('Datos no validos');
   const d = defaultShared();
   d.groupId = typeof obj.groupId === 'string' ? obj.groupId : '';
+  d.inviteKey = typeof obj.inviteKey === 'string' ? obj.inviteKey.slice(0, 64) : '';
   d.members = (Array.isArray(obj.members) ? obj.members : []).filter((m) => m && typeof m.id === 'string')
     .map((m) => ({ id: m.id, name: String(m.name || '').slice(0, 30) || '?' })).slice(0, 2);
   d.meId = d.members.some((m) => m.id === obj.meId) ? obj.meId : '';

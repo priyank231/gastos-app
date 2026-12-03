@@ -296,6 +296,26 @@
   </form>
 </dialog>
 
+<!-- Liquidar deuda (total o parcial) -->
+<dialog id="dlgL" class="sheet">
+  <form id="lForm" autocomplete="off" novalidate>
+    <div class="grab" aria-hidden="true"></div>
+    <h2>Liquidar</h2>
+    <p id="lDebt" class="preview"></p>
+    <fieldset><legend>¿Cuánto se paga?</legend><div id="lQuick" class="chips"></div></fieldset>
+    <label>Importe (€)<input id="lAmount" inputmode="decimal" placeholder="0,00"></label>
+    <p id="lRest" class="rest" role="status"></p>
+    <fieldset><legend>Forma de pago</legend><div id="lMethod" class="chips"></div></fieldset>
+    <label>Fecha<input id="lDate" type="date" required></label>
+    <label>Nota (opcional)<input id="lNote" maxlength="120" placeholder="Ej. primera parte"></label>
+    <p id="lError" class="error" role="alert" hidden></p>
+    <div class="row">
+      <button type="button" class="btn ghost" id="lCancel">Cancelar</button>
+      <button type="submit" class="btn primary" id="lSave">Registrar pago</button>
+    </div>
+  </form>
+</dialog>
+
 <!-- Importar extracto del banco -->
 <input id="impFile" type="file" accept="application/pdf,.pdf" hidden>
 <dialog id="dlgImp" class="sheet tall">

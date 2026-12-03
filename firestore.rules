@@ -8,20 +8,24 @@ service cloud.firestore {
     }
 
     // ---- Grupos compartidos ----
-    // Grupo protegido: tiene `uids` (cuentas con acceso) e `invited` (correos invitados).
+    // Grupo protegido: tiene `uids` (cuentas con acceso, máximo 2). Se entra con la clave del enlace de invitación.
     // Grupo antiguo (sin `uids`): se accede solo con su código (UUID), como en la versión 13.
     match /groups/{gid} {
       function legacy(data) { return !('uids' in data); }
       function isMember(data) { return request.auth != null && request.auth.uid in data.uids; }
-      function isInvited(data) {
-        return request.auth != null && request.auth.token.email_verified == true
-            && 'invited' in data && request.auth.token.email in data.invited;
+      // entrar con el enlace: solo añades TU cuenta y presentas la clave de invitación
+      function joinsWithKey() {
+        return request.auth != null && !legacy(resource.data) && 'inviteKey' in resource.data
+            && request.resource.data.joinKey == resource.data.inviteKey
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['uids', 'joinKey'])
+            && request.resource.data.uids.size() <= 2
+            && request.resource.data.uids.hasAll(resource.data.uids)
+            && request.auth.uid in request.resource.data.uids;
       }
 
-      allow get: if legacy(resource.data) || isMember(resource.data) || isInvited(resource.data);
-      allow list: if request.auth != null && (
-            request.auth.uid in resource.data.uids
-         || (request.auth.token.email_verified == true && request.auth.token.email in resource.data.invited));
+      // resource == null: permite comprobar que un grupo nuevo aún no existe antes de crearlo
+      allow get: if resource == null || legacy(resource.data) || isMember(resource.data);
+      allow list: if request.auth != null && request.auth.uid in resource.data.uids;
       allow delete: if false;
       allow create: if request.resource.data.members is list
                     && request.resource.data.members.size() == 2
@@ -29,11 +33,7 @@ service cloud.firestore {
                         || (request.auth != null && request.auth.uid in request.resource.data.uids));
       allow update: if request.resource.data.members is list
                     && request.resource.data.members.size() == 2
-                    && (legacy(resource.data)
-                        || isMember(resource.data)
-                        // aceptar una invitación: solo se tocan uids e invited
-                        || (isInvited(resource.data)
-                            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['uids', 'invited'])));
+                    && (legacy(resource.data) || isMember(resource.data) || joinsWithKey());
 
       match /entries/{eid} {
         function g() { return get(/databases/$(database)/documents/groups/$(gid)).data; }

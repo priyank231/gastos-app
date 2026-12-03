@@ -15,7 +15,7 @@ git config user.email "91554199+priyank231@users.noreply.github.com"
 
 ## 3. Comprobar que todo funciona
 ```
-npm test                      # 63 tests de logica
+npm test                      # 102 tests de logica
 python -m http.server 8099    # abre http://127.0.0.1:8099
 ```
 
@@ -33,7 +33,7 @@ Si cambias archivos, sube `VERSION` en `sw.js` y `APP_VERSION` en `ui.js`.
 
 ## 5. Con Claude Code en el otro PC
 Abre la carpeta del repo y dile: "Lee README.md y CONTINUAR.md y sigue el proyecto".
-Estado actual: v26 (cuentas de usuario con Firebase Auth, copia individual en la nube, compartido con invitacion por correo, tema claro/oscuro/auto, estilo iOS, OCR de tickets mejorado, importar extracto Trade Republic, copia completa, Excel por periodo). Version estable anterior: tag v13-estable.
+Estado actual: v27 (invitacion por enlace sin verificar correo, liquidaciones parciales, historial y Excel del historial). Version estable anterior: tag v26-estable.
 Explicacion completa (incluye Firebase): `docs/Explicacion_Proyecto_Gastos.docx`.
 
 ## 5b. Firebase (modo compartido)
@@ -43,7 +43,7 @@ Explicacion completa (incluye Firebase): `docs/Explicacion_Proyecto_Gastos.docx`
 
 ## 5c. Cuentas (v14) - pasos en Firebase
 - Authentication -> Metodo de acceso -> activar Correo electronico/Contrasena.
-- Firestore -> Reglas -> pegar firestore.rules -> Publicar (incluye users/{uid} y grupos protegidos).
+- Firestore -> Reglas -> pegar firestore.rules -> Publicar (incluye users/{uid} y grupos protegidos). **v27 cambia las reglas: hay que volver a publicarlas**.
 - Volver a v13: git revert v13-estable..HEAD && git push (los grupos protegidos con cuentas dejarian de ir en v13).
 
 ## 6. Pendientes

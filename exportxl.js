@@ -1,7 +1,7 @@
 // Exportar por periodo (Hoy / Semana / Mes / Año / Todo) a un Excel entendible: hoja "Movimientos" y hoja "Resumen".
 // Lógica pura (sin DOM); la escritura del .xlsx usa SheetJS, que se le pasa ya cargado.
 import { MONTHS, monthSummary, monthIncome, round2, pad } from './core.js';
-import { nameOf, periodStats } from './shared.js';
+import { nameOf, periodStats, partnerOf, history, settlements, balance } from './shared.js';
 
 export const PERIODS = { today: 'Hoy', week: 'Semana', month: 'Mes', year: 'Año', all: 'Todo' };
 export const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
@@ -171,5 +171,59 @@ export function toXlsx(XLSX, { movements, summary, label }) {
   }
   rs['!cols'] = [{ wch: 44 }, { wch: 16 }, { wch: 14 }, { wch: 15 }];
   XLSX.utils.book_append_sheet(wb, rs, 'Resumen');
+  return XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
+}
+
+// ---------- histórico del modo compartido (control completo, incluye lo borrado) ----------
+export const HIST_HEADER = ['Fecha', 'Registrado el', 'Tipo', 'Local', 'Categoría', 'Nota', 'Pagó', 'Importe (€)', 'Mi parte (€)', 'Parte pareja (€)', 'Forma de pago', 'Registrado por', 'Estado', 'Saldo tras el movimiento (€)'];
+export const SETTLE_HEADER = ['Fecha', 'Registrado el', 'Quién pagó', 'A quién', 'Importe (€)', 'Se debía (€)', 'Quedó pendiente (€)', 'Forma de pago', 'Registrado por', 'Nota'];
+
+const stamp = (ms) => (ms ? `${dmy(isoOf(new Date(ms)))} ${pad(new Date(ms).getHours())}:${pad(new Date(ms).getMinutes())}` : '');
+
+/** Filas de las tres hojas. El saldo es desde mi punto de vista: positivo = mi pareja me debe. */
+export function historyRows(s) {
+  const who = (id) => (id ? nameOf(s, id) : '');
+  const hist = history(s).map(({ entry: e, balance: b }) => {
+    const mine = e.settle ? null : myShareOf(s, e);
+    return [e.date, stamp(e.at), e.settle ? 'Liquidación' : 'Gasto', e.place, e.category, e.note, who(e.payerId), e.amount,
+      mine, mine == null ? null : round2(e.amount - mine), e.method || '', who(e.by),
+      e.deleted ? `Borrado${e.delBy ? ` por ${who(e.delBy)}` : ''}` : 'Activo', b];
+  });
+  const paid = settlements(s).reverse().map(({ entry: e, debtBefore, rest }) => [e.date, stamp(e.at), who(e.payerId),
+    who(s.members.find((m) => m.id !== e.payerId)?.id), e.amount, debtBefore, rest, e.method || '', who(e.by), e.note]);
+  const me = nameOf(s, s.meId), other = partnerOf(s).name, bal = balance(s);
+  const live = s.entries.filter((e) => !e.deleted);
+  const sum = (fn) => round2(live.filter(fn).reduce((a, e) => a + e.amount, 0));
+  const summary = [
+    ['Gasto compartido total (€)', sum((e) => !e.settle)],
+    [`Gastos pagados por ${me} (€)`, sum((e) => !e.settle && e.payerId === s.meId)],
+    [`Gastos pagados por ${other} (€)`, sum((e) => !e.settle && e.payerId !== s.meId)],
+    [`Liquidado por ${me} (€)`, sum((e) => e.settle && e.payerId === s.meId)],
+    [`Liquidado por ${other} (€)`, sum((e) => e.settle && e.payerId !== s.meId)],
+    [bal > 0 ? `Pendiente: ${other} debe a ${me} (€)` : bal < 0 ? `Pendiente: ${me} debe a ${other} (€)` : 'Pendiente (€)', Math.abs(bal)],
+  ];
+  return { history: hist, settlements: paid, summary };
+}
+
+/** Libro de Excel del histórico (ArrayBuffer): Resumen, Historial y Liquidaciones. */
+export function historyXlsx(XLSX, s) {
+  const r = historyRows(s);
+  const wb = XLSX.utils.book_new();
+  const EUR = '#,##0.00 "€";[Red]-#,##0.00 "€"';
+  const add = (name, aoa, widths, money, dates) => {
+    const ws = XLSX.utils.aoa_to_sheet(aoa, { cellDates: true });
+    const rng = XLSX.utils.decode_range(ws['!ref']);
+    for (let R = 1; R <= rng.e.r; R++) {
+      for (const C of money) { const x = ws[XLSX.utils.encode_cell({ r: R, c: C })]; if (x && typeof x.v === 'number') x.z = EUR; }
+      for (const C of dates) { const x = ws[XLSX.utils.encode_cell({ r: R, c: C })]; if (x) x.z = 'dd/mm/yyyy'; }
+    }
+    ws['!cols'] = widths.map((wch) => ({ wch }));
+    if (dates.length) ws['!autofilter'] = { ref: ws['!ref'] };
+    XLSX.utils.book_append_sheet(wb, ws, name);
+  };
+  const withDate = (rows) => rows.map(([d, ...rest]) => [dateOf(d), ...rest]);
+  add('Resumen', [['Concepto', 'Importe'], ...r.summary], [46, 16], [1], []);
+  add('Historial', [HIST_HEADER, ...withDate(r.history)], [11, 16, 12, 20, 14, 28, 12, 13, 13, 15, 14, 14, 18, 18], [7, 8, 9, 13], [0]);
+  add('Liquidaciones', [SETTLE_HEADER, ...withDate(r.settlements)], [11, 16, 14, 14, 13, 13, 18, 14, 14, 28], [4, 5, 6], [0]);
   return XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
 }

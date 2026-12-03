@@ -4,6 +4,7 @@ import { buildBackup, parseBackup, describeBackup } from './backup.js';
 import { putPhoto, getPhoto, blobToDataURL, dataURLToBlob } from './photos.js';
 import { $, esc, dec, banner, toast, deliver, h2, icon, avatar, hueOf, confirmSheet, APP_VERSION, updateApp, autoReadOn, setAutoRead,
   setScanStatus, scanTicket, describeScan } from './ui.js';
+import { loadSheetJS } from './ui.js';
 import * as shared from './shared-ui.js';
 import * as acct from './account-ui.js';
 import { initSwipe } from './swipe.js';
@@ -543,16 +544,6 @@ async function send(name, text, type) {
 }
 
 // ---------- importar Excel (SheetJS bajo demanda) ----------
-function loadSheetJS() {
-  if (window.XLSX) return Promise.resolve();
-  return new Promise((res, rej) => {
-    const s = document.createElement('script');
-    s.src = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';
-    s.onload = res; s.onerror = () => rej(new Error('No se pudo cargar el lector de Excel (necesita conexión la primera vez)'));
-    document.head.append(s);
-  });
-}
-
 async function importExcel(e) {
   const f = e.target.files[0]; if (!f) return;
   try {
@@ -850,7 +841,7 @@ document.addEventListener('click', (e) => {
   if (pick) { setMode(pick.dataset.appmode, pick.dataset.appmode === 'shared' ? 'from-right' : 'from-left'); return; }
   if (e.target.closest('#updateApp, .upd')) updateApp();
 });
-shared.init({ render });
+shared.init({ render, goShared: () => { if (appMode === 'shared') { tab = 'mes'; render(); } else { tabByMode.shared = 'mes'; setMode('shared'); } } });
 // Copia automática diaria en este móvil (si hay datos y la última tiene más de 20 horas)
 (async () => {
   if (data.expenses.length + data.incomes.length + data.investments.length + data.payments.length === 0) return;
@@ -876,7 +867,7 @@ acct.init({
   hasData: () => data.expenses.length + data.incomes.length + data.investments.length + data.contributions.length + data.payments.length > 0,
   setData: (obj) => { data = validateBackup(obj); persist(); render(); },     // viene de la nube: se guarda sin volver a subirlo
   wipe: () => { data = defaultData(); persist(); shared.setState({}); },
-  onSignedIn: () => { shared.kickSync(); render(); },
+  onSignedIn: () => { shared.kickSync(); render(); shared.onAccount(); },
   snapshot: (reason) => addSnap(data, reason),
   merge: (cloudData) => { data = validateBackup(mergeData(data, cloudData, false)); persist(); render(); },     // viene de la nube: se guarda sin volver a subirlo
 });

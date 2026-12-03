@@ -86,6 +86,7 @@ function drawGate(email, note) {
   $('#lgToggle').textContent = signup ? 'Ya tengo cuenta · Entrar' : 'No tengo cuenta · Crear una';
   $('#lgReset').hidden = signup;
   if (email) $('#lgEmail').value = email;
+  if (localStorage.getItem('gastos.invite')) $('#lgSub').textContent = signup ? '💌 Te han invitado a compartir gastos. Crea tu cuenta y entrarás en el grupo automáticamente.' : '💌 Te han invitado a compartir gastos. Entra con tu cuenta y te unirás automáticamente.';
   const err = $('#lgErr');
   err.hidden = !note;
   err.textContent = note || '';
@@ -124,7 +125,7 @@ function bindGate() {
       ctx.render();
       ctx.onSignedIn?.();
       startCloud();
-      if (mode === 'signup') toast('Cuenta creada. Te hemos enviado un correo para verificarla.', null, null, 9000);
+      if (mode === 'signup') toast('Cuenta creada ✓');
     } catch (err) {
       gateError(err.code === 'name' ? 'Escribe tu nombre.' : acc.errMsg(err));
     } finally { btn.disabled = false; }
@@ -140,14 +141,11 @@ export function accountCard() {
       <p class="small mut">Estás sin cuenta: tus datos solo están en este móvil. Con una cuenta se guardan en la nube y los recuperas en otro móvil.</p>
       <div class="row"><button class="btn primary" id="acLogin">Crear cuenta o entrar</button></div></section>`;
   }
-  const unverified = user && user.emailVerified === false;
   return `<section class="card set"><h2>Cuenta</h2>
     <div class="acct"><b>${esc(profile.name)}</b><small>${esc(profile.email)}</small></div>
     <div class="small" id="acStatus" role="status" style="margin-top:8px">${esc(statusLabel())}</div>
     <p class="small mut" style="margin:6px 0 0">Tus datos se guardan en este móvil y en la nube: se actualizan solos al cambiar algo y cada 3 minutos.</p>
     <p class="small mut" style="margin:6px 0 0">Uso de la nube hoy en este móvil: ${quota.usage().r} lecturas · ${quota.usage().w} escrituras. Límite gratuito del proyecto: 50.000 y 20.000 al día; si se acercara, la sincronización se pausa sola hasta mañana y tus datos siguen a salvo en el móvil.</p>
-    ${unverified ? `<p class="small warnmsg" style="margin:10px 0 0">Falta verificar tu correo (lo necesitas para aceptar invitaciones). Revisa tu bandeja y la carpeta de spam.</p>
-      <div class="row"><button class="btn" id="acResend">Reenviar correo</button><button class="btn" id="acCheck">Ya lo verifiqué</button></div>` : ''}
     <div class="row"><button class="btn primary" id="acSync">Subir mis datos ahora</button></div>
     <div class="row"><button class="btn" id="acSwitch">Entrar con otra cuenta</button><button class="btn danger" id="acOut">Cerrar sesión</button></div></section>`;
 }
@@ -155,10 +153,6 @@ export function accountCard() {
 export function bindAccount() {
   const on = (id, fn) => { const el = document.getElementById(id); if (el) el.onclick = fn; };
   on('acLogin', () => goLogin('signup'));
-  on('acResend', async () => { try { await acc.resendVerification(); toast('Correo enviado'); } catch (err) { toast(acc.errMsg(err)); } });
-  on('acCheck', async () => {
-    try { user = (await acc.refreshUser()) || user; toast(user?.emailVerified ? 'Correo verificado ✓' : 'Todavía no aparece verificado'); ctx.render(); } catch (err) { toast(acc.errMsg(err)); }
-  });
   on('acSync', uploadMine);
   on('acOut', () => doSignOut(false));
   on('acSwitch', () => doSignOut(true));

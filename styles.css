@@ -474,3 +474,12 @@ label,legend{font-size:12.5px}
 .toast{font-size:13px}
 @media (max-width:360px){body{font-size:14px}.big{font-size:22px}.ring{width:80px;height:80px}}
 @media (min-width:480px){.led-txt{display:inline}}
+
+/* ===== v27: compartido simplificado (invitación, liquidar, historial) ===== */
+.saldo .row .btn{min-height:52px}
+.invite{text-align:center;border:2px solid var(--acc)}
+.invite .row{margin-top:10px}
+.rest{margin:8px 0 0;font-weight:650;text-align:center}
+.card .item small{line-height:1.45}
+.btn.wide{width:100%}
+.btn:disabled{opacity:.5}

@@ -4,7 +4,7 @@ import { eur } from './core.js';
 export const $ = (s, r = document) => r.querySelector(s);
 export const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 export const dec = (n) => String(n).replace('.', ',');
-export const APP_VERSION = '26';
+export const APP_VERSION = '27';
 export const icon = (name, cls = '') => `<svg class="ic ${cls}" aria-hidden="true"><use href="#i-${name}"/></svg>`;
 
 const norm = (s) => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
@@ -194,5 +194,16 @@ export function confirmSheet({ title, text, ok = 'Aceptar', danger = false }) {
     d.addEventListener('cancel', (e) => { e.preventDefault(); done(false); });
     document.body.append(d);
     d.showModal();
+  });
+}
+
+/** Carga SheetJS (Excel) solo cuando hace falta. */
+export function loadSheetJS() {
+  if (window.XLSX) return Promise.resolve();
+  return new Promise((res, rej) => {
+    const s = document.createElement('script');
+    s.src = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';
+    s.onload = res; s.onerror = () => rej(new Error('No se pudo cargar el generador de Excel (necesita conexión la primera vez)'));
+    document.head.append(s);
   });
 }
