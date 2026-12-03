@@ -54,6 +54,7 @@ export function showHelp({ mode, tab, welcome = false }) {
   const d = document.createElement('dialog');
   d.className = 'sheet help';
   d.innerHTML = `<div class="grab" aria-hidden="true"></div>
+    <button type="button" class="sheetx" data-close aria-label="Cerrar">✕</button>
     <h2>${welcome ? '¡Bienvenido a Gastos!' : esc(title)}</h2>
     ${welcome ? '<p class="mut" style="margin:4px 0 8px">Control de tus gastos y de los que compartes en grupo. Esta guía rápida está siempre en el botón ⓘ de arriba.</p>' : ''}
     <h3>${welcome ? esc(title) : 'En esta pantalla'}</h3>
@@ -62,11 +63,11 @@ export function showHelp({ mode, tab, welcome = false }) {
     <ul class="gen">${GENERAL.map(([i, t]) => `<li><span class="gi">${i}</span>${esc(t)}</li>`).join('')}</ul>
     <h3>El punto de estado</h3>
     <ul class="gen">${LED.map(([c, t]) => `<li><span class="led-pill ${c}"><i class="led-dot"></i></span>${esc(t)}</li>`).join('')}</ul>
-    <p>Manual de una hoja (PDF): <a class="link" href="docs/Manual_iPhone.pdf" target="_blank" rel="noopener">iPhone</a> · <a class="link" href="docs/Manual_Android.pdf" target="_blank" rel="noopener">Android</a></p>
+    <div class="row"><button type="button" class="btn wide" data-manual="">📖 Manual de usuario completo</button></div>
     <div class="row"><button type="button" class="btn primary" data-close>Entendido</button></div>
     <p class="credit">Diseñado por Priyank Patel</p>`;
   const close = () => { d.close(); d.remove(); };
-  d.querySelector('[data-close]').onclick = close;
+  d.querySelectorAll('[data-close]').forEach((b) => { b.onclick = close; });
   d.addEventListener('cancel', (e) => { e.preventDefault(); close(); });
   d.addEventListener('click', (e) => { if (e.target === d) close(); });
   document.body.append(d);

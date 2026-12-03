@@ -548,3 +548,18 @@ dialog.sheet .grab::after{content:"";position:absolute;inset:-12px -60px}
 @media (max-width:360px){.modeseg .ic{display:none}.modeseg button{font-size:12px;padding:0 2px}.saldo .row .btn .ic{display:none}}
 .filebtn{display:flex;align-items:center;justify-content:center;margin:0;cursor:pointer}
 .banner .row{margin-top:8px}
+
+/* ===== v32: manual dentro de la app ===== */
+dialog.sheet.manual{height:100vh;height:100dvh;max-height:100vh;max-height:100dvh;border-radius:0;padding-top:0;background:var(--bg)}
+.manbar{position:sticky;top:0;z-index:2;background:var(--bg);margin:0 calc(-1 * var(--gut));padding:calc(8px + env(safe-area-inset-top)) var(--gut) 8px;border-bottom:1px solid var(--line)}
+.manhead{display:flex;align-items:center;gap:10px}
+.manhead h2{margin:0;font-size:17px}
+.manback{display:flex;align-items:center;gap:2px;min-height:44px;padding:0 14px 0 8px;border:0;border-radius:12px;background:var(--acc-soft);color:var(--acc);font-weight:700;cursor:pointer;flex:none}
+.man summary{display:flex;gap:10px;align-items:center;cursor:pointer;font-weight:700;font-size:15px;list-style:none;min-height:30px}
+.man summary::-webkit-details-marker{display:none}
+.man summary::after{content:"+";margin-left:auto;color:var(--acc);font-size:20px;line-height:1}
+.man[open] summary::after{content:"−"}
+.man h4,.man-pdf h4{margin:14px 0 4px;font-size:14px;color:var(--acc)}
+.man p,.man li{font-size:14px;line-height:1.5}
+.man p{margin:6px 0}.man ul,.man ol{margin:6px 0;padding-left:20px}.man li{margin:4px 0}
+.sheetx{float:right;width:40px;height:40px;border:0;border-radius:50%;background:var(--soft);color:var(--mut);cursor:pointer;font-size:16px}

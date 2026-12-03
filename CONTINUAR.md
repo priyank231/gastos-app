@@ -15,7 +15,7 @@ git config user.email "91554199+priyank231@users.noreply.github.com"
 
 ## 3. Comprobar que todo funciona
 ```
-npm test                      # 102 tests de logica
+npm test                      # 111 tests de logica
 python -m http.server 8099    # abre http://127.0.0.1:8099
 ```
 
@@ -33,13 +33,14 @@ Si cambias archivos, sube `VERSION` en `sw.js` y `APP_VERSION` en `ui.js`.
 
 ## 5. Con Claude Code en el otro PC
 Abre la carpeta del repo y dile: "Lee README.md y CONTINUAR.md y sigue el proyecto".
-Estado actual: v28 (varios grupos de 2 a 20 personas, grupos guardados en la cuenta, manual). Reglas nuevas: publicar firestore.rules. Version estable anterior: tag v27-estable.
+Estado actual: **v32 publicada (03/12/2026)**: manual completo dentro de la app (manual.js + manualview.js) y en PDF, copia de seguridad de todo con un boton, hojas que se cierran deslizando, grupos de 2 a 20 personas. Reglas Firestore sin cambios desde v28. Version estable anterior: tag v31-estable.
+Si cambia el contenido del manual, editar `manual.js` y regenerar `docs/Manual_*.pdf`.
 Explicacion completa (incluye Firebase): `docs/Explicacion_Proyecto_Gastos.docx`.
 
 ## 5b. Firebase (modo compartido)
 - Proyecto `gastos-pareja-42b1f`, Firestore en eur3. Config web en `sync.js`.
 - Reglas: pega `firestore.rules` en Firebase -> Firestore -> Reglas -> Publicar (hay que volver a publicar si cambian).
-- Cada grupo se identifica por su codigo (UUID); es la llave de acceso, no se comparte.
+- Se entra a un grupo con el enlace de invitacion (codigo + clave); quien lo tenga puede entrar.
 
 ## 5c. Cuentas (v14) - pasos en Firebase
 - Authentication -> Metodo de acceso -> activar Correo electronico/Contrasena.
@@ -53,5 +54,5 @@ Explicacion completa (incluye Firebase): `docs/Explicacion_Proyecto_Gastos.docx`
 - PDF de Trade Republic con texto real (solo se probo uno en imagen).
 
 ## Importante
-- Tus DATOS viven en el movil, no en git. Para cambiar de movil: Ajustes -> Copia completa.
+- Tus DATOS viven en el movil, no en git. Para cambiar de movil: Ajustes -> Guardar copia de todo.
 - Nunca subas al repo extractos PDF, tu Excel ni copias de datos (`*.pdf`, `*.xlsx` estan en `.gitignore`).

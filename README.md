@@ -40,7 +40,7 @@ siempre lo revisas antes de guardar; si no se puede leer, lo rellenas a mano.
 ### Como empezar el modo compartido
 1. **Tu**: Compartido -> nombre del grupo y de los demas (2 a 20 personas) -> *Crear grupo* -> *Enviar invitación*. Varios grupos con *+ Grupo*.
 2. **Tu pareja**: abre el enlace, crea su cuenta o entra, y queda unida (sin codigos ni verificar correo). En iPhone con la app instalada: copiar el enlace y *Pegar el enlace y unirme*.
-Manual de una hoja: `docs/Manual_iPhone.pdf` y `docs/Manual_Android.pdf`. Con la misma cuenta se ven datos y grupos en cualquier movil o PC.
+Manual completo dentro de la app (menu o boton ⓘ) y en `docs/Manual_Completo.pdf`. Guías de una hoja: `docs/Manual_iPhone.pdf` y `docs/Manual_Android.pdf`. Con la misma cuenta se ven datos y grupos en cualquier movil o PC.
 3. **Liquidar**: Saldo -> *Liquidar* (todo, la mitad u otra cantidad). Cada pago guarda quien, cuanto, cuando, quien lo registro y lo pendiente.
 4. **Control**: *Excel del historial* (Resumen, Historial con lo borrado, Liquidaciones).
 

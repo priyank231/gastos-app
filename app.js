@@ -9,6 +9,7 @@ import * as shared from './shared-ui.js';
 import * as acct from './account-ui.js';
 import { initSwipe } from './swipe.js';
 import { initSheetDrag } from './sheetdrag.js';
+import './manualview.js';
 import { initDrawer, initModeSwipe } from './drawer.js';
 import { showHelp } from './help.js';
 import { addSnap, listSnaps, getSnap, lastSnapAt } from './snaps.js';

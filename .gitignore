@@ -5,5 +5,6 @@ node_modules/
 gastos-copia-*.json
 _*.html
 *.pdf
+!docs/Manual_Completo.pdf
 !docs/Manual_iPhone.pdf
 !docs/Manual_Android.pdf
