@@ -16,6 +16,7 @@ const KEY = 'gastos.shared.v2', OLD_KEY = 'gastos.shared.v1';
 const FILE_ACCEPT = '.json,application/json,text/plain,.txt';
 let B = load();                          // todos mis grupos
 let S = currentGroup();                          // el grupo que se está viendo
+let paysOpen = false;                   // «Pagos liquidados» desplegado
 let adding = false;                      // pantalla «nuevo grupo»
 function currentGroup() { return B.groups.find((g) => g.groupId === B.current) || defaultShared(); }
 let period = { kind: 'month', ref: new Date() };
@@ -257,6 +258,39 @@ function setupView() {
 
 const groupBar = () => `<div class="groups chips" role="group" aria-label="Mis grupos">${B.groups.map((g) => `<button type="button" class="chip${g.groupId === S.groupId ? ' on' : ''}" data-group="${esc(g.groupId)}" aria-pressed="${g.groupId === S.groupId}">${esc(groupLabel(g))}</button>`).join('')}<button type="button" class="chip add" data-newgroup>+ Grupo</button></div>`;
 
+const PAL = 6;
+/** Cabecera: nombre del grupo bien grande, quiénes están y, debajo, el resto de mis grupos. */
+function groupHead() {
+  const me = S.members.find((m) => m.id === S.meId), people = [me, ...S.members.filter((m) => m.id !== S.meId)];
+  return `<section class="ghead"><span class="gtag">${icon('users')}Grupo compartido</span><h1 class="gname">${esc(groupLabel(S))}</h1>
+    <div class="gpeople"><span class="gfaces">${people.slice(0, PAL).map((m) => avatar(m.name, 30, true)).join('')}</span><span>${people.length} personas · ${people.map((m) => (m.id === S.meId ? 'tú' : esc(m.name))).join(', ')}</span></div></section>
+    ${groupBar()}`;
+}
+
+const NOINV = 'gastos.noinvite';
+const hiddenInvites = () => { try { const a = JSON.parse(localStorage.getItem(NOINV) || '[]'); return Array.isArray(a) ? a : []; } catch { return []; } };
+const hideInvite = (id) => { try { localStorage.setItem(NOINV, JSON.stringify([...new Set([...hiddenInvites(), id])].slice(-50))); } catch { /* opcional */ } };
+
+/** Aviso de una línea mientras falte gente; se puede cerrar (invitar sigue en Ajustes). */
+function inviteLine() {
+  if (joined() || hiddenInvites().includes(S.groupId)) return '';
+  const many = S.members.length > 2;
+  const missing = S.members.length - (Array.isArray(cloudGroup?.uids) ? claimedIds(cloudGroup).length : 1);
+  return `<div class="invline"><span>${many ? `Falta${missing === 1 ? '' : 'n'} ${missing} por entrar` : `Falta que entre ${esc(partnerOf(S).name)}`}</span>
+    <button type="button" class="btn primary" data-invite ${inviteReady() ? '' : 'disabled'}>${icon('share')}Invitar</button>
+    <button type="button" class="invx" data-hideinvite aria-label="Ocultar aviso">${icon('x')}</button></div>`;
+}
+
+const periodNav = () => `${periodBar()}${period.kind === 'all' ? '' : `<div class="pnav"><button type="button" data-shift="-1" aria-label="Periodo anterior">${icon('left')}</button><b>${esc(title())}</b><button type="button" data-shift="1" aria-label="Periodo siguiente">${icon('right')}</button></div>`}`;
+
+/** En qué se ha gastado en el periodo, de mayor a menor. */
+function categoryRows() {
+  const sum = new Map();
+  for (const e of periodEntries(S, range())) if (!e.settle) sum.set(e.category, (sum.get(e.category) || 0) + Math.round(e.amount * 100));
+  const rows = [...sum].sort((a, b) => b[1] - a[1]), max = rows[0]?.[1] || 1;
+  return rows.length ? `<div class="cats">${rows.slice(0, 5).map(([c, v]) => `<div class="crow">${avatar(c)}<div><div class="chead"><span>${esc(c)}</span><b>${eur(v / 100)}</b></div><div class="bar"><i style="width:${Math.max(4, Math.round((v / max) * 100))}%"></i></div></div></div>`).join('')}</div>` : '';
+}
+
 function inviteReady() { return !!cloudGroup && (!Array.isArray(cloudGroup.uids) || !!S.inviteKey); }
 const inviteButtons = () => `<div class="row"><button class="btn primary wide" data-invite ${inviteReady() ? '' : 'disabled'}>${icon('share')}${inviteReady() ? 'Enviar invitación' : 'Preparando invitación…'}</button></div>
   <div class="row"><button class="btn wide" data-copylink ${inviteReady() ? '' : 'disabled'}>Copiar enlace</button></div>`;
@@ -273,29 +307,29 @@ function saldoView() {
   const tone = bal > 0 ? 'pos' : bal < 0 ? 'neg' : 'zero';
   const paidTotal = st.paidMe + st.paidPartner, pctMe = paidTotal > 0 ? Math.round((st.paidMe / paidTotal) * 100) : 50;
   const head = bal > 0 ? (many ? 'Te deben' : `${esc(partner.name)} te debe`) : bal < 0 ? (many ? 'Debes' : `Le debes a ${esc(partner.name)}`) : pending.length ? 'Tú estás en paz' : 'Estáis en paz';
-  const others = many ? 'los demás' : esc(partner.name);
-  const missing = s.members.length - (Array.isArray(cloudGroup?.uids) ? claimedIds(cloudGroup).length : 1);
-  const invite = joined() ? '' : `<section class="card set invite">${h2(many ? `Falta${missing === 1 ? '' : 'n'} ${missing} por entrar` : `Falta que entre ${esc(partner.name)}`, 'Envía el enlace. Solo hay que abrirlo y entrar con una cuenta. Este aviso desaparece cuando estéis todos.')}${inviteButtons()}</section>`;
-  const faces = [s.members.find((m) => m.id === s.meId), ...s.members.filter((m) => m.id !== s.meId)].slice(0, 5);
   const who = !many || !pending.length ? '' : `<section class="card">${h2('Quién paga a quién', 'Los pagos justos para que todos queden en paz.')}
       ${pending.map((t) => `<button class="item" data-pay="${esc(`${t.from}|${t.to}`)}"><span><span><span class="t">${t.from === s.meId ? 'Tú' : esc(nameOf(s, t.from))} → ${t.to === s.meId ? 'tú' : esc(nameOf(s, t.to))}</span><small>Toca para liquidar</small></span></span><b>${eur(t.amount)}</b></button>`).join('')}</section>`;
   const pays = settlements(s);
-  return `${groupBar()}${invite}<section class="card saldo ${tone}"><div class="duo">${faces.map((m) => avatar(m.name, many ? 40 : 54, true)).join('<span class="duo-line" aria-hidden="true"></span>')}</div>
-      ${h2('Tu saldo', '«Liquidar» registra un pago, de todo o de una parte.')}<div class="big ${tone}">${eur(Math.abs(bal))}</div><div class="state ${bal === 0 ? 'ok' : 'warn'}">${head}</div>
+  const recent = periodEntries(s, periodRange('all', new Date())).filter((e) => !e.settle).slice(0, 3);
+  return `${groupHead()}${inviteLine()}<section class="card saldo ${tone}"><div class="state ${bal === 0 ? 'ok' : 'warn'}">${head}</div><div class="big ${tone}">${eur(Math.abs(bal))}</div>
       <div class="row"><button class="btn" id="gAddExp">${icon('plus')}Añadir gasto</button>${pending.length ? '<button class="btn primary" id="gSettle">Liquidar</button>' : ''}</div></section>
     ${who}
-    <section class="card">${h2('Pagos liquidados', 'Cada pago queda guardado con fecha, quién pagó, cuánto, quién lo registró y lo que quedó pendiente. Tócalo para corregirlo.')}
-      ${pays.length ? pays.slice(0, 5).map(payRow).join('') : '<p class="small mut">Aún no hay ningún pago registrado.</p>'}
-      ${pays.length > 5 ? `<p class="small mut">Y ${pays.length - 5} más en Movimientos y en el Excel.</p>` : ''}
-      <div class="row"><button class="btn wide" data-histxl>${icon('file')}Excel del historial</button></div></section>
-    ${periodBar()}
-    <section class="card">${h2(esc(title()), 'Totales del periodo elegido. «Tu parte» es lo que te corresponde pagar según el reparto de cada gasto.')}
-      <div class="kpis" style="margin-top:0">
+    <section class="card">${h2('Gastos del grupo', '«Tu parte» es lo que te corresponde pagar según el reparto de cada gasto.')}
+      ${periodNav()}
+      <div class="kpis">
         <div class="kpi"><span>Gastado en total</span><b>${eur(st.total)}</b></div>
         <div class="kpi"><span>Tu parte</span><b>${eur(st.myShare)}</b></div>
         <div class="kpi"><span>Pagaste tú</span><b>${eur(st.paidMe)}</b></div>
-        <div class="kpi"><span>${many ? 'Pagaron los demás' : `Pagó ${others}`}</span><b>${eur(st.paidPartner)}</b></div>
-      </div>${paidTotal > 0 ? `<div class="split" role="img" aria-label="Reparto de lo pagado"><i style="width:${pctMe}%"></i></div><div class="split-leg"><span>Tú · ${pctMe}%</span><span>${many ? 'Los demás' : esc(partner.name)} · ${100 - pctMe}%</span></div>` : ''}<div class="small mut" style="margin-top:10px">${st.count} gasto(s) en el periodo</div></section>`;
+        <div class="kpi"><span>${many ? 'Pagaron los demás' : `Pagó ${esc(partner.name)}`}</span><b>${eur(st.paidPartner)}</b></div>
+      </div>${paidTotal > 0 ? `<div class="split" role="img" aria-label="Reparto de lo pagado"><i style="width:${pctMe}%"></i></div><div class="split-leg"><span>Tú · ${pctMe}%</span><span>${many ? 'Los demás' : esc(partner.name)} · ${100 - pctMe}%</span></div>` : ''}
+      ${categoryRows()}</section>
+    <section class="card">${h2('Últimos gastos')}
+      ${recent.length ? recent.map((e) => `<button class="item" data-sid="${esc(e.id)}"><span>${avatar(e.place || e.category)}<span><span class="t">${esc(e.place || e.category)}</span><small>${fmtDay(e.date)} · pagó ${e.payerId === s.meId ? 'tú' : esc(nameOf(s, e.payerId))}</small></span></span><b>${eur(e.amount)}</b></button>`).join('') : '<p class="small mut">Todavía no hay gastos. Pulsa «Añadir gasto».</p>'}
+      ${recent.length ? '<div class="row"><button class="btn wide" data-gotab="hist">Ver todos los movimientos</button></div>' : ''}</section>
+    <details class="card adv" data-paybox ${paysOpen ? 'open' : ''}><summary>Pagos liquidados (${pays.length}) y Excel</summary>
+      ${pays.length ? pays.slice(0, 5).map(payRow).join('') : '<p class="small mut">Aún no hay ningún pago registrado.</p>'}
+      ${pays.length > 5 ? `<p class="small mut">Y ${pays.length - 5} más en Movimientos y en el Excel.</p>` : ''}
+      <div class="row"><button class="btn wide" data-histxl>${icon('file')}Excel del historial</button></div></details>`;
 }
 
 const fmtStamp = (ms) => new Date(ms).toLocaleString('es-ES', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
@@ -325,23 +359,26 @@ function listView() {
     const lead = e.photoId ? `<img class="thumb" alt="" data-photo="${esc(e.photoId)}">` : avatar(e.place || e.category);
     return `<div class="swipe" data-del-sid="${esc(e.id)}"><span class="swipe-bg">${icon('trash')}Borrar</span><button class="item" data-sid="${esc(e.id)}"><span>${lead}<span><span class="t">${esc(e.place || (e.settle ? 'Liquidación' : e.category))}</span><small>${fmtDay(e.date)} · ${sub}</small></span></span><b>${eur(e.amount)}</b></button></div>`;
   }).join('') : `<div class="empty">${icon('receipt')}<h3>Sin movimientos</h3><p>No hay gastos en este periodo.<br>Pulsa + para añadir el primero.</p></div>`;
-  return `${groupBar()}${periodBar()}<p class="hint">Toca un movimiento para editarlo · desliza a la izquierda para borrarlo</p>${body}
+  return `${groupHead()}${periodNav()}<p class="hint">Toca un movimiento para editarlo · desliza a la izquierda para borrarlo</p>${body}
     <div class="row"><button class="btn wide" data-histxl>${icon('file')}Excel del historial completo</button></div>`;
 }
 
 function ajustesView() {
-  return `${groupBar()}<section class="card set">${h2('Grupo y personas', 'Los nombres los ven todos tal cual los escribas.')}
+  return `${groupHead()}<section class="card set">${h2('Grupo y personas', 'Los nombres los ven todos tal cual los escribas.')}
       <label>Nombre del grupo<input id="aGroup" maxlength="40" placeholder="${esc(groupLabel(S))}" value="${esc(S.name)}"></label>
       ${S.members.map((m) => `<label>${m.id === S.meId ? 'Tu nombre' : 'Persona'}<input data-name="${esc(m.id)}" maxlength="30" value="${esc(m.name)}"></label>`).join('')}
       <label style="margin-top:14px">Añadir otra persona<input id="aNew" maxlength="30" placeholder="Nombre"></label>
       <div class="row"><button class="btn" id="aAdd">Añadir persona</button></div></section>
     <section class="card set">${h2('Invitar', 'Envía el enlace: al abrirlo y entrar con su cuenta, la persona queda dentro.')}${inviteButtons()}</section>
-    <section class="card set">${h2('Sincronización', 'Cada gasto compartido se guarda en la nube y lo ves en cualquier dispositivo entrando con tu cuenta. El código solo hace falta si usáis la app sin cuenta. Las fotos de tickets no se suben.')}
+    ${acct.accountCard()}
+    <details class="card adv"><summary>Más opciones: sincronización, código y tickets</summary>
+    <section class="set">${h2('Sincronización', 'Cada gasto compartido se guarda en la nube y lo ves en cualquier dispositivo entrando con tu cuenta. El código solo hace falta si usáis la app sin cuenta. Las fotos de tickets no se suben.')}
       <div class="small" id="syncState" role="status">${esc(syncLabel())}</div>
       <label>Código del grupo<input id="aCode" readonly value="${esc(S.groupId)}"></label>
       <div class="row"><button class="btn" id="aCopyCode">Copiar código</button></div>
       <div class="row"><button class="btn wide" data-histxl>${icon('file')}Excel del historial completo</button></div></section>
-    ${acct.accountCard()}
+    <section class="set" style="margin-top:18px">${h2('Lectura de tickets', 'Al añadir una foto de un ticket, la app intenta leer importe, fecha y local y rellena el formulario para que lo revises. La foto se lee en tu móvil y no se envía a ningún sitio. La primera vez descarga el lector (unos 7 MB) y necesita conexión. Es una ayuda: a veces se equivoca.')}
+      <label class="check"><input type="checkbox" id="aAuto" ${autoReadOn() ? 'checked' : ''}> Leer automáticamente al añadir la foto</label></section></details>
     <details class="card adv"><summary>Avanzado: copia manual sin Firebase</summary>
       <p class="small mut">Por si algún día cambia el servidor o no hay conexión. Con la sincronización activa no hace falta.</p>
       <h2>Enviar (todo el grupo)</h2>
@@ -351,8 +388,6 @@ function ajustesView() {
       <h2 style="margin-top:20px">Recibir</h2>
       <input type="file" id="aImport" accept="${FILE_ACCEPT}">
       ${pasteBox('aPaste', 'aPasteBtn', 'Fusionar texto pegado')}</details>
-    <section class="card set">${h2('Lectura de tickets', 'Al añadir una foto de un ticket, la app intenta leer importe, fecha y local y rellena el formulario para que lo revises. La foto se lee en tu móvil y no se envía a ningún sitio. La primera vez descarga el lector (unos 7 MB) y necesita conexión. Es una ayuda: a veces se equivoca.')}
-      <label class="check"><input type="checkbox" id="aAuto" ${autoReadOn() ? 'checked' : ''}> Leer automáticamente al añadir la foto</label></section>
     <section class="card set">${h2('Salir de este grupo', 'Quita este grupo de tus dispositivos (los demás lo conservan). Exporta antes el Excel si quieres guardarlo.')}
       <button class="btn danger" id="aLeave" style="width:100%">Salir del grupo</button></section>
     <p class="ver">Versión ${APP_VERSION} · <button class="link upd" type="button">Actualizar app</button></p><p class="credit">Diseñado por Priyank Patel</p>`;
@@ -378,6 +413,10 @@ export function afterRender(tab) {
   document.querySelectorAll('[data-histxl]').forEach((b) => { b.onclick = exportHistory; });
   document.querySelectorAll('[data-group]').forEach((b) => { b.onclick = () => switchGroup(b.dataset.group); });
   document.querySelectorAll('[data-newgroup]').forEach((b) => { b.onclick = () => { adding = true; rerender(); }; });
+  document.querySelectorAll('[data-shift]').forEach((b) => { b.onclick = () => { shift(Number(b.dataset.shift)); rerender(); }; });
+  document.querySelectorAll('[data-gotab]').forEach((b) => { b.onclick = () => document.querySelector(`.tabs [data-tab=${b.dataset.gotab}]`).click(); });
+  document.querySelectorAll('[data-hideinvite]').forEach((b) => { b.onclick = () => { hideInvite(S.groupId); rerender(); toast('Aviso oculto. Puedes invitar desde Ajustes.'); }; });
+  document.querySelectorAll('[data-paybox]').forEach((d) => { d.ontoggle = () => { paysOpen = d.open; }; });
   document.querySelectorAll('[data-pay]').forEach((b) => { b.onclick = () => openSettle(b.dataset.pay); });
 
   if (adding || !hasGroup()) {

@@ -113,6 +113,8 @@ function render() {
   if (choosing) { $('#fab').hidden = true; return; }
   maybeTour();
   const sh = appMode === 'shared';
+  document.body.dataset.app = appMode;
+  document.querySelector('.top').hidden = sh && shared.hasGroup() && !shared.isAdding();       // el grupo tiene su propia cabecera
   document.querySelectorAll('.modeseg [data-appmode]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.appmode === appMode)));
   if (sh) setNews(false);
   $('#monthTitle').textContent = sh ? shared.title() : `${MONTHS[cur.m - 1]} ${cur.y}`;
