@@ -34,8 +34,8 @@ siempre lo revisas antes de guardar; si no se puede leer, lo rellenas a mano.
 - **Individual**: tus gastos, privados, solo en tu movil (lo de abajo).
 - **Compartido** (tipo Splitwise para dos): gastos con **lugar/local, quien pago, reparto (mitad, todo para el otro u otro %), fecha, nota y foto del ticket**;
   saldo total ("te debe X" / "le debes X"), totales por **semana, mes o todo**, y **pagos entre vosotros** para liquidar.
-  Sin servidor: cada uno guarda su copia y os pasais un archivo (WhatsApp, Archivos...) que se **fusiona sin duplicar** (gana la edicion mas reciente; los borrados tambien viajan).
-  Exporta tambien CSV con fechas y local para Excel. Las fotos se guardan comprimidas en cada movil y van dentro del archivo si lo eliges.
+  Copia de seguridad: un boton en Ajustes guarda individual, compartido y fotos en un solo archivo, y otro la recupera.
+  El historial de cada grupo se exporta a Excel.
 
 ### Como empezar el modo compartido
 1. **Tu**: Compartido -> nombre del grupo y de los demas (2 a 20 personas) -> *Crear grupo* -> *Enviar invitación*. Varios grupos con *+ Grupo*.
@@ -55,10 +55,9 @@ Manual de una hoja: `docs/Manual_iPhone.pdf` y `docs/Manual_Android.pdf`. Con la
 - **Categorías editables**: en Ajustes renombras una categoría (se actualiza en todos sus gastos, grandes pagos y reglas) o la borras eligiendo a cuál se mueven sus gastos (con *Deshacer*). El presupuesto mensual de cada una se guarda al escribir.
 
 ## Cambio de móvil y copias
-- **Copia completa** (Ajustes): UN archivo con todo — modo individual, modo compartido (grupo, quién eres tú, movimientos), fotos de tickets y ajustes. En el móvil nuevo: Ajustes -> *Restaurar copia completa*. También restaura las copias antiguas del modo individual.
+- **Copia de seguridad** (Ajustes, en cualquiera de los dos modos): *Guardar copia de todo* crea UN archivo con lo individual, los grupos compartidos, las fotos y los ajustes; *Recuperar una copia* lo carga en este u otro móvil. También admite las copias antiguas del modo individual.
 - **CSV (Excel)**: tus movimientos (gastos, ingresos, aportaciones, inversiones) con columnas en español (`Fecha;Mes;Tipo;Categoría u objetivo;Concepto;Importe (€)`), separador `;` y coma decimal para que Excel en español lo abra bien. Los gastos, aportaciones e inversiones llevan el importe en negativo. La app también puede **importar ese mismo CSV** (no duplica lo ya existente), pero no lleva presupuestos ni grandes pagos: para eso usa la copia completa.
-- El modo Compartido tiene su propio CSV (`Fecha;Local;Categoría;Pagado por;Importe (€);...`) y su archivo para fusionar con tu pareja.
-- La app avisa si llevas más de 30 días sin copia completa.
+- La app avisa si llevas más de 30 días sin copia, con un botón para guardarla.
 
 ## Como se calcula
 - Presupuesto del mes = media mensual por categoria + parte que toca apartar de cada gran pago.

@@ -15,7 +15,7 @@ const SCREENS = {
   ]],
   'ind:ajustes': ['Ajustes', [
     'Tu plan: sueldo, inversión mensual y presupuesto de cada categoría. Se guarda al escribir.',
-    'Aquí también están tu cuenta, la copia de seguridad, exportar a Excel y los ajustes del lector de tickets.',
+    'Aquí también están tu cuenta, la copia de seguridad (un botón lo guarda todo), exportar a Excel y los ajustes del lector de tickets.',
     'Tus datos se sincronizan solos con la nube al cambiar algo y cada 3 minutos, y la app guarda copias automáticas en tu móvil que puedes restaurar.',
   ]],
   'shared:mes': ['Saldo del grupo', [
@@ -30,6 +30,7 @@ const SCREENS = {
   ]],
   'shared:ajustes': ['Ajustes del grupo', [
     'Cambia el nombre del grupo, añade personas y envía la invitación.',
+    '«Guardar copia de todo» guarda en un archivo lo individual, lo compartido y las fotos.',
     'En «Más opciones» están la sincronización, el código del grupo y la lectura de tickets.',
   ]],
 };

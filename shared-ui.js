@@ -1,7 +1,7 @@
 // Pantallas del modo COMPARTIDO (Saldo, Movimientos, Ajustes) y su formulario.
 import { MONTHS, eur, localISO, parseAmount, uid } from './core.js';
 import { SHARED_CATS, MAX_MEMBERS, defaultShared, createGroup, newMember, groupLabel, partnerOf, nameOf, balance, transfers, debt, partsOf, equalParts, receiverOf,
-  periodRange, periodEntries, periodStats, makeExport, validateExport, applyImport, validateShared, validateBook, defaultBook, sharedCSV, knownPlaces,
+  periodRange, periodEntries, periodStats, validateShared, validateBook, defaultBook, knownPlaces,
   normEntry, mergeEntries, PAY_METHODS, makeSettlement, settlements } from './shared.js';
 import { inviteLink, inviteMessage, parseInvite, memberFor, claimedIds, newKey } from './invite.js';
 import { historyXlsx, XLSX_MIME } from './exportxl.js';
@@ -10,10 +10,9 @@ import * as quota from './quota.js';
 import * as acct from './account-ui.js';
 import { $, esc, dec, toast, banner, deliver, copyText, h2, icon, avatar, APP_VERSION, autoReadOn, setAutoRead,
   setScanStatus, scanTicket, describeScan, loadSheetJS, confirmSheet } from './ui.js';
-import { putPhoto, getPhoto, delPhoto, compress, blobToDataURL, dataURLToBlob } from './photos.js';
+import { putPhoto, getPhoto, delPhoto, compress } from './photos.js';
 
 const KEY = 'gastos.shared.v2', OLD_KEY = 'gastos.shared.v1';
-const FILE_ACCEPT = '.json,application/json,text/plain,.txt';
 let B = load();                          // todos mis grupos
 let S = currentGroup();                          // el grupo que se está viendo
 let paysOpen = false;                   // «Pagos liquidados» desplegado
@@ -22,6 +21,7 @@ function currentGroup() { return B.groups.find((g) => g.groupId === B.current) |
 let period = { kind: 'month', ref: new Date() };
 let rerender = () => {};
 let goShared = () => {};
+let backupCard = () => '';
 let editing = null;                      // id del movimiento que se edita
 let f = { settle: false, payerId: '', pct: 50, splitKind: 'half', cat: SHARED_CATS[0], photo: null, photoFile: null, removed: false,
   photoId: '', dateTouched: false, catTouched: false };
@@ -29,6 +29,7 @@ let scanToken = 0;
 
 export function init(opts) {
   rerender = opts.render; goShared = opts.goShared || goShared;
+  backupCard = opts.backupCard || backupCard;
   captureInvite();
   window.addEventListener('hashchange', () => { if (captureInvite()) { rerender(); if (!offerApp()) processInvite(); } });
   ensureSync();
@@ -227,14 +228,8 @@ export function shift(dir) {
   if (period.kind === 'month') d.setMonth(d.getMonth() + dir, 1); else d.setDate(d.getDate() + 7 * dir);
   period.ref = d;
 }
-const periodLabelFile = () => {
-  const r = range();
-  return period.kind === 'all' ? 'todo' : period.kind === 'month' ? r.from.slice(0, 7) : `semana-${r.from}`;
-};
 
 // ---------- vistas ----------
-const pasteBox = (id, btnId, label) => `<label style="margin-top:14px">O pega aquí el texto copiado<textarea id="${id}" rows="3" placeholder="Pega el texto que te mandó tu pareja"></textarea></label>
-  <div class="row"><button class="btn" id="${btnId}">${label}</button></div>`;
 
 function setupView() {
   const waiting = pendingInvite()
@@ -251,10 +246,7 @@ function setupView() {
   <section class="card set">${h2('¿Te han invitado?', 'Copia el enlace en WhatsApp y pégalo aquí. También sirve el código del grupo.')}
     <div class="row"><button class="btn primary" id="gPasteLink">Pegar el enlace y unirme</button></div>
     <label style="margin-top:12px">O pégalo aquí<input id="gCode" autocapitalize="off" autocomplete="off" placeholder="Enlace o mensaje de WhatsApp"></label>
-    <div class="row"><button class="btn" id="gJoinCode">Unirme</button></div></section>
-  <details class="card adv"><summary>Avanzado: unirme con un archivo</summary><p class="small mut">Solo si no hay conexión con la nube.</p>
-    <input type="file" id="gJoin" accept="${FILE_ACCEPT}">
-    ${pasteBox('gPaste', 'gPasteBtn', 'Unirme con el texto')}</details>`;
+    <div class="row"><button class="btn" id="gJoinCode">Unirme</button></div></section>`;
 }
 
 const groupBar = () => `<div class="groups chips" role="group" aria-label="Mis grupos">${B.groups.map((g) => `<button type="button" class="chip${g.groupId === S.groupId ? ' on' : ''}" data-group="${esc(g.groupId)}" aria-pressed="${g.groupId === S.groupId}">${esc(groupLabel(g))}</button>`).join('')}<button type="button" class="chip add" data-newgroup>+ Grupo</button></div>`;
@@ -372,6 +364,7 @@ function ajustesView() {
       <div class="row"><button class="btn" id="aAdd">Añadir persona</button></div></section>
     <section class="card set">${h2('Invitar', 'Envía el enlace: al abrirlo y entrar con su cuenta, la persona queda dentro.')}${inviteButtons()}</section>
     ${acct.accountCard()}
+    ${backupCard()}
     <details class="card adv"><summary>Más opciones: sincronización, código y tickets</summary>
     <section class="set">${h2('Sincronización', 'Cada gasto compartido se guarda en la nube y lo ves en cualquier dispositivo entrando con tu cuenta. El código solo hace falta si usáis la app sin cuenta. Las fotos de tickets no se suben.')}
       <div class="small" id="syncState" role="status">${esc(syncLabel())}</div>
@@ -380,15 +373,6 @@ function ajustesView() {
       <div class="row"><button class="btn wide" data-histxl>${icon('file')}Excel del historial completo</button></div></section>
     <section class="set" style="margin-top:18px">${h2('Lectura de tickets', 'Al añadir una foto de un ticket, la app intenta leer importe, fecha y local y rellena el formulario para que lo revises. La foto se lee en tu móvil y no se envía a ningún sitio. La primera vez descarga el lector (unos 7 MB) y necesita conexión. Es una ayuda: a veces se equivoca.')}
       <label class="check"><input type="checkbox" id="aAuto" ${autoReadOn() ? 'checked' : ''}> Leer automáticamente al añadir la foto</label></section></details>
-    <details class="card adv"><summary>Avanzado: copia manual sin Firebase</summary>
-      <p class="small mut">Por si algún día cambia el servidor o no hay conexión. Con la sincronización activa no hace falta.</p>
-      <h2>Enviar (todo el grupo)</h2>
-      <label class="check"><input type="checkbox" id="gPhotos" checked> Incluir fotos de tickets</label>
-      <div class="row"><button class="btn primary" id="gExpJson">${icon('share')}Enviar para fusionar</button></div>
-      <div class="row"><button class="btn" id="gExpCsv">CSV (Excel)</button><button class="btn" id="gExpCopy">Copiar texto</button></div>
-      <h2 style="margin-top:20px">Recibir</h2>
-      <input type="file" id="aImport" accept="${FILE_ACCEPT}">
-      ${pasteBox('aPaste', 'aPasteBtn', 'Fusionar texto pegado')}</details>
     <section class="card set">${h2('Salir de este grupo', 'Quita este grupo de tus dispositivos (los demás lo conservan). Exporta antes el Excel si quieres guardarlo.')}
       <button class="btn danger" id="aLeave" style="width:100%">Salir del grupo</button></section>
     <p class="ver">Versión ${APP_VERSION} · <button class="link upd" type="button">Actualizar app</button></p><p class="credit">Diseñado por Priyank Patel</p>`;
@@ -440,8 +424,6 @@ export function afterRender(tab) {
     if (accept) accept.onclick = () => (acct.hasAccount() ? processInvite() : acct.startLogin('signup'));
     const dis = document.getElementById('gDiscard');
     if (dis) dis.onclick = () => { setPending(''); rerender(); };
-    $('#gJoin').onchange = (e) => importFile(e);
-    $('#gPasteBtn').onclick = () => importText($('#gPaste').value);
     return;
   }
   if (tab === 'mes') {
@@ -465,13 +447,8 @@ export function afterRender(tab) {
       S.members.push(newMember(n)); save(); rerender();
       toast('Persona añadida. Envíale la invitación.');
     };
-    $('#gExpJson').onclick = exportJson;
-    $('#gExpCsv').onclick = exportCsv;
-    $('#gExpCopy').onclick = exportCopy;
     acct.bindAccount();
     $('#aCopyCode').onclick = async () => toast(await copyText(S.groupId) ? 'Código copiado' : 'No se pudo copiar: selecciónalo y cópialo a mano');
-    $('#aImport').onchange = (e) => importFile(e);
-    $('#aPasteBtn').onclick = () => importText($('#aPaste').value);
     $('#aAuto').onchange = (e) => setAutoRead(e.target.checked);
     $('#aLeave').onclick = async () => {
       if (!(await confirmSheet({ title: `Salir de «${groupLabel(S)}»`, text: 'El grupo desaparece de tus dispositivos. Las demás personas lo conservan.', ok: 'Salir', danger: true }))) return;
@@ -726,68 +703,6 @@ async function exportHistory() {
     const res = await deliver(`historial-${groupLabel(S).replace(/[^\p{L}\p{N}]+/gu, '-').slice(0, 30)}-${localISO()}.xlsx`, new Blob([historyXlsx(window.XLSX, S)], { type: XLSX_MIME }), XLSX_MIME);
     if (res !== 'cancelled') toast(res === 'shared' ? 'Excel enviado' : 'Excel descargado (busca en Descargas / Archivos)');
   } catch (err) { toast(err.message || 'No se pudo exportar', null, null, 8000); }
-}
-
-// ---------- exportar / importar ----------
-async function buildExport(withPhotos) {
-  const r = null;                       // la copia manual siempre lleva todo
-  const entries = S.entries;
-  const photos = {};
-  if (withPhotos) {
-    for (const e of entries) {
-      if (!e.photoId) continue;
-      const blob = await getPhoto(e.photoId);
-      if (blob) photos[e.photoId] = await blobToDataURL(blob);
-    }
-  }
-  return makeExport(S, r, photos);
-}
-
-async function exportJson() {
-  try {
-    const exp = await buildExport($('#gPhotos').checked);
-    const res = await deliver('gastos-compartidos-todo.json', JSON.stringify(exp), 'application/json');
-    if (res !== 'cancelled') toast(res === 'shared' ? 'Listo. Tu pareja lo abre en Ajustes → Recibir.' : 'Archivo descargado (busca en Descargas / Archivos).', null, null, 8000);
-  } catch { toast('No se pudo exportar'); }
-}
-async function exportCsv() {
-  const res = await deliver('gastos-compartidos-todo.csv', sharedCSV(S, periodEntries(S, null)), 'text/csv');
-  if (res !== 'cancelled') toast(res === 'shared' ? 'CSV enviado' : 'CSV descargado (busca en Descargas / Archivos)');
-}
-async function exportCopy() {
-  try {
-    const exp = await buildExport(false);
-    const ok = await copyText(JSON.stringify(exp));
-    toast(ok ? 'Copiado (sin fotos). Pégalo en un mensaje a tu pareja.' : 'No se pudo copiar. Usa "Enviar para fusionar".', null, null, 8000);
-  } catch { toast('No se pudo exportar'); }
-}
-
-async function importFile(ev) {
-  const file = ev.target.files[0];
-  if (!file) return;
-  try { await importText(await file.text()); }
-  finally { ev.target.value = ''; }
-}
-
-async function importText(raw) {
-  try {
-    const a = raw.indexOf('{'), b = raw.lastIndexOf('}');
-    if (a < 0 || b <= a) throw new Error('No es un archivo de gastos compartidos');
-    const exp = validateExport(JSON.parse(raw.slice(a, b + 1)));
-    const target = hasGroup() && !adding ? S : B.groups.find((g) => g.groupId === exp.groupId);
-    const joiningNow = !target;
-    if (joiningNow) {
-      const iAm = exp.members.find((m) => m.id !== exp.from);
-      if (!confirm(`Te unes al grupo de ${exp.members.find((m) => m.id === exp.from).name} como "${iAm.name}". ¿Continuar?`)) return;
-    }
-    const { shared, stats } = applyImport(target || defaultShared(), exp);
-    S = shared; adding = false; save(); ensureSync();
-    for (const [id, url] of Object.entries(exp.photos)) {
-      if (!(await getPhoto(id))) await putPhoto(id, await dataURLToBlob(url)).catch(() => {});
-    }
-    rerender();
-    toast(joiningNow ? `Te uniste al grupo: ${stats.added} movimientos` : `Fusionado: ${stats.added} nuevos, ${stats.updated} actualizados, ${stats.skipped} ya estaban`, null, null, 8000);
-  } catch (err) { toast(err instanceof SyntaxError ? 'El texto no es válido (¿se copió entero?)' : (err.message || 'Archivo no válido'), null, null, 8000); }
 }
 
 // ---------- formulario de movimiento ----------

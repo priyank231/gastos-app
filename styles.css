@@ -546,3 +546,5 @@ dialog.sheet .grab::after{content:"";position:absolute;inset:-12px -60px}
 .modebar .modeseg button[data-appmode=shared][aria-selected=true]{background:linear-gradient(135deg,#157f45,#0b7a75)!important;color:#fff}
 .saldo .row .btn{line-height:1.2}
 @media (max-width:360px){.modeseg .ic{display:none}.modeseg button{font-size:12px;padding:0 2px}.saldo .row .btn .ic{display:none}}
+.filebtn{display:flex;align-items:center;justify-content:center;margin:0;cursor:pointer}
+.banner .row{margin-top:8px}

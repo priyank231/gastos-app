@@ -1,5 +1,5 @@
 import { MONTHS, SPREADS, paymentShare, paymentWindow, mergeData, eur, round2, pad, uid, localISO, defaultData, parseAmount, parsePlan, monthSummary,
-  savingsStats, goalTotals, movementsCSV, parseMovementsCSV, applyMovements, renameCategory, deleteCategory, categoryUse, validateBackup, daysInMonth } from './core.js';
+  savingsStats, goalTotals, parseMovementsCSV, applyMovements, renameCategory, deleteCategory, categoryUse, validateBackup, daysInMonth } from './core.js';
 import { buildBackup, parseBackup, describeBackup } from './backup.js';
 import { putPhoto, getPhoto, blobToDataURL, dataURLToBlob } from './photos.js';
 import { $, esc, dec, banner, toast, deliver, h2, icon, avatar, hueOf, confirmSheet, APP_VERSION, updateApp, autoReadOn, setAutoRead,
@@ -282,7 +282,7 @@ function viewHist() {
 
 /** Copias automáticas en este móvil (una al día y otra antes de combinar o bajar cambios de la nube). */
 function snapCard() {
-  return `<section class="card set">${h2('Copias automáticas en este móvil', 'La app guarda sola una copia diaria de tus datos y otra antes de combinar o bajar cambios de la nube. Si algo sale mal, restaura una desde aquí: antes se guarda una copia de lo actual, así que siempre puedes volver. Se conservan las últimas 10 y no salen de tu móvil.')}
+  return `<section class="set" style="margin-top:12px">${h2('Copias automáticas en este móvil', 'La app guarda sola una copia diaria de tus datos y otra antes de combinar o bajar cambios de la nube. Si algo sale mal, restaura una desde aquí: antes se guarda una copia de lo actual, así que siempre puedes volver. Se conservan las últimas 10 y no salen de tu móvil.')}
     <div id="snapList" class="small mut">Cargando…</div>
     <div class="row"><button class="btn" id="snapNow">Crear copia ahora</button></div></section>`;
 }
@@ -314,7 +314,7 @@ function viewAjustes() {
   const budgetTotal = round2(data.categories.reduce((a, c) => a + c.budget, 0));
   const goals = data.goals.map((g) => `<div class="budget-row"><span>${esc(g.name)} <button class="link" data-delgoal="${esc(g.id)}">quitar</button></span>
     <input data-goal="${esc(g.id)}" inputmode="decimal" aria-label="Meta de ${esc(g.name)}" placeholder="meta €" value="${g.target ? dec(g.target) : ''}"></div>`).join('');
-  return `${account}${snapCard()}<section class="card set"><h2>Plan mensual</h2>
+  return `${account}${backupCard()}<section class="card set"><h2>Plan mensual</h2>
     <label>Sueldo / ingreso neto mensual (€)<input id="sIncome" inputmode="decimal" value="${data.income ? dec(data.income) : ''}"></label>
     <label>Inversión mensual (€) · se resta del libre<input id="sInvest" inputmode="decimal" value="${data.investment ? dec(data.investment) : ''}"></label>
     ${h2('Categorías y presupuesto mensual', 'Escribe encima del nombre para renombrar una categoría (se actualiza en todos sus gastos) o cambia su presupuesto. El icono de la papelera la borra: sus gastos se mueven a la categoría que elijas, no se pierde ninguno. Todo se guarda al escribir.', 'margin-top:18px')}${cats}
@@ -339,12 +339,9 @@ function viewAjustes() {
     <label id="xYearL" hidden>Año<input type="number" id="xYear" min="2000" max="2100" value="${new Date().getFullYear()}" inputmode="numeric"></label>
     ${shared.hasGroup() ? '<label class="check" style="margin-top:12px"><input type="checkbox" id="xShared" checked> Incluir los gastos compartidos</label>' : ''}
     <div class="row"><button class="btn primary" id="xXlsx">${icon('file')}Excel (.xlsx)</button><button class="btn" id="xCsv">CSV</button></div></section>
-  <section class="card set">${h2('Copia de seguridad y cambio de móvil', '<b>Copia completa</b>: guarda TODO en un archivo (modo individual, modo compartido, fotos de tickets y ajustes). En el móvil nuevo: Ajustes → Restaurar copia completa. <b>CSV</b>: tus movimientos en una tabla que se abre en Excel y que esta app también puede volver a importar; no incluye presupuestos ni grandes pagos (para eso, la copia completa).')}
-    <p class="small ${lastBackupDays() === null || lastBackupDays() > 30 ? 'warnmsg' : 'mut'}" id="lastBackup">${lastBackupText()}</p>
-    <div class="row"><button class="btn primary" id="sFull">${icon('share')}Copia completa</button></div>
-    <div class="row"><button class="btn" id="sCsv">Exportar CSV (Excel)</button></div>
-    <label style="margin-top:14px">Restaurar copia completa<input type="file" id="sRestore" accept=".json,application/json,text/plain"></label>
-    <label>Importar movimientos desde CSV<input type="file" id="sCsvIn" accept=".csv,text/csv,text/plain"></label></section>
+  <details class="card adv"><summary>Más opciones: copias automáticas e importar CSV</summary>
+    ${snapCard()}
+    <label style="margin-top:14px">Importar movimientos desde un CSV<input type="file" id="sCsvIn" accept=".csv,text/csv,text/plain"></label></details>
   <section class="card set"><h2>Zona de riesgo</h2>
     <button class="btn danger" id="sWipe" style="width:100%">Borrar todos los datos</button></section>
   <p class="ver">Versión ${APP_VERSION} · <button class="link upd" type="button">Actualizar app</button></p><p class="credit">Diseñado por Priyank Patel</p>`;
@@ -400,13 +397,10 @@ function bindAjustes() {
     data.goals.push({ id: uid(), name, target: 0 }); save(); render();
   };
   $('#sXlsx').onchange = importExcel;
-  $('#sFull').onclick = exportFull;
   const syncPeriod = () => { const k = $('#xPeriod').value; $('#xMonthL').hidden = k !== 'month'; $('#xYearL').hidden = k !== 'year'; };
   $('#xPeriod').onchange = syncPeriod; syncPeriod();
   $('#xXlsx').onclick = () => exportPeriod('xlsx');
   $('#xCsv').onclick = () => exportPeriod('csv');
-  $('#sCsv').onclick = () => send(`movimientos-${localISO()}.csv`, movementsCSV(data), 'text/csv');
-  $('#sRestore').onchange = (e) => restoreFull(e);
   $('#sCsvIn').onchange = (e) => importCsv(e);
   $('#sWipe').onclick = () => {
     const cloudNote = acct.hasAccount() ? ' Como tienes cuenta, TAMBIÉN se borrarán de la nube y de tus otros móviles.' : '';
@@ -417,17 +411,30 @@ function bindAjustes() {
 }
 
 // ---------- copia de seguridad ----------
-const LAST_BACKUP = 'gastos.lastbackup';
+const LAST_BACKUP = 'gastos.lastbackup', SNOOZE = 'gastos.backuplater';
 function lastBackupDays() {
   try {
     const t = localStorage.getItem(LAST_BACKUP);
     return t ? Math.floor((Date.now() - Date.parse(t)) / 86400000) : null;
   } catch { return null; }
 }
+/** La única copia: un botón guarda todo (individual, compartido y fotos) y otro la recupera. */
+function backupCard() {
+  const old = lastBackupDays() === null || lastBackupDays() > 30;
+  return `<section class="card set">${h2('Copia de seguridad', 'Un solo archivo con todo: tus gastos individuales, los grupos compartidos, las fotos de tickets y los ajustes. Guárdalo en Archivos, Drive o envíatelo. Para recuperarlo, en este u otro móvil, toca «Recuperar una copia» y elige ese archivo.')}
+    <p class="small ${old ? 'warnmsg' : 'mut'}">${lastBackupText()}</p>
+    <div class="row"><button type="button" class="btn primary wide" data-backup>${icon('share')}Guardar copia de todo</button></div>
+    <div class="row"><label class="btn wide filebtn">Recuperar una copia<input type="file" data-restore accept=".json,application/json,text/plain" hidden></label></div></section>`;
+}
+document.addEventListener('click', (e) => {
+  if (e.target.closest('[data-backup]')) exportFull();
+  if (e.target.closest('[data-later]')) { try { localStorage.setItem(SNOOZE, String(Date.now())); } catch { /* opcional */ } $('#banner').hidden = true; }
+});
+document.addEventListener('change', (e) => { if (e.target.matches('[data-restore]')) restoreFull(e); });
 function lastBackupText() {
   const d = lastBackupDays();
-  if (d === null) return 'Aún no has hecho ninguna copia completa en este móvil.';
-  return d === 0 ? 'Última copia completa: hoy.' : `Última copia completa: hace ${d} día${d === 1 ? '' : 's'}.`;
+  if (d === null) return 'Todavía no has guardado ninguna copia en este móvil.';
+  return d === 0 ? 'Última copia: hoy.' : `Última copia: hace ${d} día${d === 1 ? '' : 's'}.`;
 }
 function markBackup() { try { localStorage.setItem(LAST_BACKUP, new Date().toISOString()); } catch { /* opcional */ } }
 
@@ -445,6 +452,7 @@ async function exportFull() {
     const r = await deliver(`gastos-copia-completa-${localISO()}.json`, JSON.stringify(backup), 'application/json');
     if (r === 'cancelled') return;
     markBackup();
+    $('#banner').hidden = true;
     toast(r === 'shared' ? 'Copia enviada. Guárdala en un sitio seguro.' : 'Copia descargada (busca en Descargas / Archivos).', null, null, 8000);
     if (tab === 'ajustes') render();
   } catch { toast('No se pudo crear la copia'); }
@@ -455,13 +463,14 @@ async function restoreFull(ev) {
   if (!f) return;
   try {
     const b = parseBackup(JSON.parse(await f.text()));
-    if (!confirm(`¿Restaurar esta copia? Contiene: ${describeBackup(b)}.\n\nSustituye los datos actuales de este móvil.`)) return;
+    if (!(await confirmSheet({ title: 'Recuperar esta copia', text: `Contiene: ${describeBackup(b)}. Sustituye los datos que tienes ahora.`, ok: 'Recuperar' }))) return;
+    await addSnap(data, 'Antes de recuperar una copia');
     data = b.individual; save();
     if (b.shared) shared.setState(b.shared);
     for (const [id, url] of Object.entries(b.photos)) await putPhoto(id, await dataURLToBlob(url)).catch(() => {});
     if (b.kind === 'completa') setAutoRead(b.settings.autoRead);
     render();
-    toast('Copia restaurada', null, null, 8000);
+    toast('Copia recuperada', null, null, 8000);
   } catch (err) { toast(err instanceof SyntaxError ? 'El archivo no es una copia válida' : (err.message || 'Archivo no válido'), null, null, 8000); }
   finally { ev.target.value = ''; }
 }
@@ -522,8 +531,12 @@ document.addEventListener('pointerdown', (e) => {
 // Recordatorio suave de copia de seguridad
 queueMicrotask(() => {
   const days = lastBackupDays();
-  const has = data.expenses.length + data.incomes.length + data.investments.length >= 5;
-  if (has && (days === null || days > 30)) banner('Hace tiempo que no haces una copia completa. Ajustes → Copia de seguridad.');
+  const has = data.expenses.length + data.incomes.length + data.investments.length + shared.allGroups().reduce((a, g) => a + g.entries.length, 0) >= 5;
+  let later = 0;
+  try { later = Number(localStorage.getItem(SNOOZE)) || 0; } catch { /* opcional */ }
+  if (!has || (days !== null && days <= 30) || Date.now() - later < 7 * 86400000) return;      // «Ahora no» calla el aviso una semana
+  banner('Hace tiempo que no guardas una copia de seguridad.');
+  $('#banner').insertAdjacentHTML('beforeend', '<div class="row"><button type="button" class="btn primary" data-backup>Guardar copia ahora</button><button type="button" class="btn" data-later>Ahora no</button></div>');
 });
 
 /** Exporta el periodo elegido en Ajustes a .xlsx (dos hojas) o CSV. */
@@ -845,7 +858,7 @@ document.addEventListener('click', (e) => {
   if (pick) { setMode(pick.dataset.appmode, pick.dataset.appmode === 'shared' ? 'from-right' : 'from-left'); return; }
   if (e.target.closest('#updateApp, .upd')) updateApp();
 });
-shared.init({ render, goShared: () => { if (appMode === 'shared') { tab = 'mes'; render(); } else { tabByMode.shared = 'mes'; setMode('shared'); } } });
+shared.init({ backupCard, render, goShared: () => { if (appMode === 'shared') { tab = 'mes'; render(); } else { tabByMode.shared = 'mes'; setMode('shared'); } } });
 // Copia automática diaria en este móvil (si hay datos y la última tiene más de 20 horas)
 (async () => {
   if (data.expenses.length + data.incomes.length + data.investments.length + data.payments.length === 0) return;
