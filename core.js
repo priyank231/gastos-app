@@ -373,6 +373,8 @@ export function mergeData(local, cloud, preferCloud = false) {
   };
   return {
     ...A,
+    income: A.income || B.income,                 // un movil recien estrenado (a cero) no pisa el sueldo guardado en la nube
+    investment: A.investment || B.investment,
     categories: byKey('name', A.categories, B.categories),
     payments: byKey('id', A.payments, B.payments),
     expenses: byKey('id', A.expenses, B.expenses),

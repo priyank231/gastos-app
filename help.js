@@ -20,7 +20,7 @@ const SCREENS = {
   ]],
   'shared:mes': ['Saldo con tu pareja', [
     'Muestra quién debe a quién: verde si te deben, naranja si debes. Se calcula con todos los gastos compartidos.',
-    '«Liquidar» registra un pago, total o parcial. Debajo ves cada pago: quién, cuánto, cuándo y lo que quedó pendiente.',
+    'Con tres o más personas verás «Quién paga a quién». «Liquidar» registra un pago, total o parcial. Debajo ves cada pago: quién, cuánto, cuándo y lo que quedó pendiente.',
     '«Excel del historial» guarda todos los movimientos, incluidos los borrados.',
     'La barra indica quién ha pagado más en el periodo elegido (semana, mes o todo).',
   ]],
@@ -29,7 +29,7 @@ const SCREENS = {
     'Se actualizan solos en los dos móviles. Un punto naranja en «Compartido» avisa de cambios nuevos.',
   ]],
   'shared:ajustes': ['Ajustes del compartido', [
-    'Nombres, invitación por enlace, código del grupo y Excel del historial.',
+    'Arriba cambias de grupo o creas otro con «+ Grupo». Aquí añades personas, envías la invitación y sacas el Excel.',
     'En «Avanzado» queda la copia manual por archivo, por si algún día cambia el servidor.',
   ]],
 };
@@ -60,6 +60,7 @@ export function showHelp({ mode, tab, welcome = false }) {
     <ul class="gen">${GENERAL.map(([i, t]) => `<li><span class="gi">${i}</span>${esc(t)}</li>`).join('')}</ul>
     <h3>El punto de estado</h3>
     <ul class="gen">${LED.map(([c, t]) => `<li><span class="led-pill ${c}"><i class="led-dot"></i></span>${esc(t)}</li>`).join('')}</ul>
+    <p><a class="link" href="docs/Manual_Nuevo_Usuario.pdf" target="_blank" rel="noopener">Manual de nuevo usuario (PDF, una hoja)</a></p>
     <div class="row"><button type="button" class="btn primary" data-close>Entendido</button></div>
     <p class="credit">Diseñado por Priyank Patel</p>`;
   const close = () => { d.close(); d.remove(); };

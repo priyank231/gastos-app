@@ -1,7 +1,7 @@
 // Exportar por periodo (Hoy / Semana / Mes / Año / Todo) a un Excel entendible: hoja "Movimientos" y hoja "Resumen".
 // Lógica pura (sin DOM); la escritura del .xlsx usa SheetJS, que se le pasa ya cargado.
 import { MONTHS, monthSummary, monthIncome, round2, pad } from './core.js';
-import { nameOf, periodStats, partnerOf, history, settlements, balance } from './shared.js';
+import { nameOf, periodStats, history, settlements, transfers, partsOf, receiverOf, groupLabel } from './shared.js';
 
 export const PERIODS = { today: 'Hoy', week: 'Semana', month: 'Mes', year: 'Año', all: 'Todo' };
 export const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
@@ -54,19 +54,19 @@ export function monthsIn(from, to) {
 
 export const inRange = (date, r) => date >= r.from && date <= r.to;
 
+/** `shared` puede ser un grupo o la lista de todos mis grupos. */
+const groupsOf = (shared) => [].concat(shared || []).filter((g) => g && g.groupId);
+
 /** Todas las fechas con datos (individual + compartido), para el periodo "Todo". */
 export function allDates(data, shared) {
   return [
     ...data.expenses, ...data.incomes, ...data.investments, ...data.contributions,
-    ...((shared && shared.groupId ? shared.entries.filter((e) => !e.deleted) : [])),
+    ...groupsOf(shared).flatMap((g) => g.entries.filter((e) => !e.deleted)),
   ].map((x) => x.date);
 }
 
-/** Parte que me toca de un gasto compartido (lo que pagó cada uno según el reparto). */
-const myShareOf = (s, e) => {
-  const payerPart = (e.amount * e.payerPct) / 100;
-  return round2(e.payerId === s.meId ? payerPart : e.amount - payerPart);
-};
+/** Parte que me toca de un gasto compartido (según el reparto). */
+const myShareOf = (s, e) => round2((partsOf(s, e)[s.meId] || 0) / 100);
 
 /**
  * Filas de la hoja "Movimientos" del rango. Importes con signo (igual que el CSV): gastos, aportaciones e
@@ -81,13 +81,14 @@ export function buildMovements(data, shared, range, { includeShared = true } = {
     ...data.investments.map((i) => ({ date: i.date, type: 'Inversión', category: '', concept: i.concept || '', amount: -i.amount })),
     ...data.contributions.map((c) => ({ date: c.date, type: 'Aportación a objetivo', category: goalName.get(c.goalId) || '', concept: c.concept || '', amount: -c.amount })),
   ];
-  if (includeShared && shared && shared.groupId) {
-    for (const e of shared.entries.filter((x) => !x.deleted)) {
-      const who = nameOf(shared, e.payerId);
+  for (const g of includeShared ? groupsOf(shared) : []) {
+    for (const e of g.entries.filter((x) => !x.deleted)) {
+      const who = nameOf(g, e.payerId);
       if (e.settle) {
-        rows.push({ date: e.date, type: 'Pago entre vosotros', category: '', concept: e.note || '', amount: e.payerId === shared.meId ? -e.amount : e.amount, paidBy: who });
+        if (e.payerId !== g.meId && receiverOf(g, e) !== g.meId) continue;       // pago entre otras personas: no es mio
+        rows.push({ date: e.date, type: 'Pago entre vosotros', category: '', concept: e.note || '', amount: e.payerId === g.meId ? -e.amount : e.amount, paidBy: who });
       } else {
-        rows.push({ date: e.date, type: 'Gasto compartido', category: e.category, concept: e.note || '', amount: -e.amount, paidBy: who, place: e.place || '', myShare: -myShareOf(shared, e) });
+        rows.push({ date: e.date, type: 'Gasto compartido', category: e.category, concept: e.note || '', amount: -e.amount, paidBy: who, place: e.place || '', myShare: -myShareOf(g, e) });
       }
     }
   }
@@ -98,8 +99,7 @@ export function buildMovements(data, shared, range, { includeShared = true } = {
 
 /** Resumen por categoría y totales del rango. */
 export function buildSummary(data, shared, range, { includeShared = true, today = '' } = {}) {
-  const hasShared = includeShared && shared && shared.groupId;
-  const shareIn = (from, to) => (hasShared ? periodStats(shared, { from, to }).myShare : 0);
+  const shareIn = (from, to) => round2((includeShared ? groupsOf(shared) : []).reduce((a, g) => a + periodStats(g, { from, to }).myShare, 0));
   const rows = new Map();
   const bump = (name, k, v) => { const r = rows.get(name) || { name, budget: 0, spent: 0 }; r[k] += v; rows.set(name, r); };
   const totals = [];
@@ -175,34 +175,33 @@ export function toXlsx(XLSX, { movements, summary, label }) {
 }
 
 // ---------- histórico del modo compartido (control completo, incluye lo borrado) ----------
-export const HIST_HEADER = ['Fecha', 'Registrado el', 'Tipo', 'Local', 'Categoría', 'Nota', 'Pagó', 'Importe (€)', 'Mi parte (€)', 'Parte pareja (€)', 'Forma de pago', 'Registrado por', 'Estado', 'Saldo tras el movimiento (€)'];
+export const HIST_HEADER = ['Fecha', 'Registrado el', 'Tipo', 'Local', 'Categoría', 'Nota', 'Pagó', 'Importe (€)', 'Mi parte (€)', 'Reparto', 'Forma de pago', 'Registrado por', 'Estado', 'Mi saldo tras el movimiento (€)'];
 export const SETTLE_HEADER = ['Fecha', 'Registrado el', 'Quién pagó', 'A quién', 'Importe (€)', 'Se debía (€)', 'Quedó pendiente (€)', 'Forma de pago', 'Registrado por', 'Nota'];
 
 const stamp = (ms) => (ms ? `${dmy(isoOf(new Date(ms)))} ${pad(new Date(ms).getHours())}:${pad(new Date(ms).getMinutes())}` : '');
+const money = (c) => (c / 100).toFixed(2).replace('.', ',');
 
-/** Filas de las tres hojas. El saldo es desde mi punto de vista: positivo = mi pareja me debe. */
+/** Filas de las tres hojas de un grupo. El saldo es desde mi punto de vista: positivo = me deben. */
 export function historyRows(s) {
   const who = (id) => (id ? nameOf(s, id) : '');
   const hist = history(s).map(({ entry: e, balance: b }) => {
-    const mine = e.settle ? null : myShareOf(s, e);
+    const split = e.settle ? `a ${who(receiverOf(s, e))}` : Object.entries(partsOf(s, e)).filter(([, c]) => c).map(([id, c]) => `${who(id)} ${money(c)}`).join(' · ');
     return [e.date, stamp(e.at), e.settle ? 'Liquidación' : 'Gasto', e.place, e.category, e.note, who(e.payerId), e.amount,
-      mine, mine == null ? null : round2(e.amount - mine), e.method || '', who(e.by),
+      e.settle ? null : myShareOf(s, e), split, e.method || '', who(e.by),
       e.deleted ? `Borrado${e.delBy ? ` por ${who(e.delBy)}` : ''}` : 'Activo', b];
   });
   const paid = settlements(s).reverse().map(({ entry: e, debtBefore, rest }) => [e.date, stamp(e.at), who(e.payerId),
-    who(s.members.find((m) => m.id !== e.payerId)?.id), e.amount, debtBefore, rest, e.method || '', who(e.by), e.note]);
-  const me = nameOf(s, s.meId), other = partnerOf(s).name, bal = balance(s);
+    who(receiverOf(s, e)), e.amount, debtBefore, rest, e.method || '', who(e.by), e.note]);
   const live = s.entries.filter((e) => !e.deleted);
   const sum = (fn) => round2(live.filter(fn).reduce((a, e) => a + e.amount, 0));
+  const pending = transfers(s).map((t) => [`Pendiente: ${who(t.from)} debe a ${who(t.to)} (€)`, t.amount]);
   const summary = [
     ['Gasto compartido total (€)', sum((e) => !e.settle)],
-    [`Gastos pagados por ${me} (€)`, sum((e) => !e.settle && e.payerId === s.meId)],
-    [`Gastos pagados por ${other} (€)`, sum((e) => !e.settle && e.payerId !== s.meId)],
-    [`Liquidado por ${me} (€)`, sum((e) => e.settle && e.payerId === s.meId)],
-    [`Liquidado por ${other} (€)`, sum((e) => e.settle && e.payerId !== s.meId)],
-    [bal > 0 ? `Pendiente: ${other} debe a ${me} (€)` : bal < 0 ? `Pendiente: ${me} debe a ${other} (€)` : 'Pendiente (€)', Math.abs(bal)],
+    ...s.members.map((m) => [`Gastos pagados por ${m.name} (€)`, sum((e) => !e.settle && e.payerId === m.id)]),
+    ...s.members.map((m) => [`Liquidado por ${m.name} (€)`, sum((e) => e.settle && e.payerId === m.id)]),
+    ...(pending.length ? pending : [['Pendiente (€)', 0]]),
   ];
-  return { history: hist, settlements: paid, summary };
+  return { group: groupLabel(s), history: hist, settlements: paid, summary };
 }
 
 /** Libro de Excel del histórico (ArrayBuffer): Resumen, Historial y Liquidaciones. */
@@ -222,8 +221,8 @@ export function historyXlsx(XLSX, s) {
     XLSX.utils.book_append_sheet(wb, ws, name);
   };
   const withDate = (rows) => rows.map(([d, ...rest]) => [dateOf(d), ...rest]);
-  add('Resumen', [['Concepto', 'Importe'], ...r.summary], [46, 16], [1], []);
-  add('Historial', [HIST_HEADER, ...withDate(r.history)], [11, 16, 12, 20, 14, 28, 12, 13, 13, 15, 14, 14, 18, 18], [7, 8, 9, 13], [0]);
+  add('Resumen', [[`Grupo: ${r.group}`, 'Importe'], ...r.summary], [46, 16], [1], []);
+  add('Historial', [HIST_HEADER, ...withDate(r.history)], [11, 16, 12, 20, 14, 28, 12, 13, 13, 36, 14, 14, 18, 18], [7, 8, 13], [0]);
   add('Liquidaciones', [SETTLE_HEADER, ...withDate(r.settlements)], [11, 16, 14, 14, 13, 13, 18, 14, 14, 28], [4, 5, 6], [0]);
   return XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
 }

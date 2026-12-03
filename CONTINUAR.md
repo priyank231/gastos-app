@@ -33,7 +33,7 @@ Si cambias archivos, sube `VERSION` en `sw.js` y `APP_VERSION` en `ui.js`.
 
 ## 5. Con Claude Code en el otro PC
 Abre la carpeta del repo y dile: "Lee README.md y CONTINUAR.md y sigue el proyecto".
-Estado actual: v27 (invitacion por enlace sin verificar correo, liquidaciones parciales, historial y Excel del historial). Version estable anterior: tag v26-estable.
+Estado actual: v28 (varios grupos de 2 a 20 personas, grupos guardados en la cuenta, manual). Reglas nuevas: publicar firestore.rules. Version estable anterior: tag v27-estable.
 Explicacion completa (incluye Firebase): `docs/Explicacion_Proyecto_Gastos.docx`.
 
 ## 5b. Firebase (modo compartido)

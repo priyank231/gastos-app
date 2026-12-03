@@ -1,9 +1,12 @@
 {
   "name": "Gastos",
   "short_name": "Gastos",
-  "description": "Tus gastos del día a día frente a tu plan, y gastos compartidos con tu pareja. Datos solo en tu dispositivo.",
+  "description": "Tus gastos del día a día frente a tu plan, y gastos compartidos en grupo.",
   "lang": "es",
+  "id": "./",
   "start_url": "./",
+  "launch_handler": { "client_mode": "navigate-existing" },
+  "handle_links": "preferred",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",

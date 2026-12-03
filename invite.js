@@ -19,9 +19,20 @@ export function parseInvite(text) {
   return u ? { groupId: u[0], key: '' } : null;
 }
 
-/** Qué persona del grupo es esta cuenta: quien creó el grupo es la primera cuenta de `uids`. */
+const list = (v) => (Array.isArray(v) ? v : []);
+
+/** Qué persona del grupo es esta cuenta ('' si aún no ha elegido). `who`: cuenta -> persona. */
 export function memberFor(group, uid) {
-  const members = Array.isArray(group?.members) ? group.members : [];
-  const first = Array.isArray(group?.uids) && group.uids[0] === uid;
-  return members.find((m) => m && (first ? m.id === group.creator : m.id !== group.creator))?.id || '';
+  const members = list(group?.members), uids = list(group?.uids), who = group?.who || {};
+  const exists = (id) => (members.some((m) => m && m.id === id) ? id : '');
+  if (who[uid]) return exists(who[uid]);
+  if (uids[0] === uid) return exists(group.creator);                                    // quien creó el grupo
+  if (members.length === 2 && uids[1] === uid && !group.who) return members.find((m) => m && m.id !== group.creator)?.id || '';   // parejas de v27
+  return '';
+}
+
+/** Personas del grupo que ya tienen una cuenta asociada. */
+export function claimedIds(group) {
+  const members = list(group?.members), uids = list(group?.uids);
+  return [...new Set(uids.map((u) => memberFor(group, u)).filter((id) => members.some((m) => m.id === id)))];
 }

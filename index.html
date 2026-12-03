@@ -98,7 +98,7 @@
   </button>
   <button class="mode-card" data-appmode="shared">
     <span class="mode-ic alt"><svg class="ic"><use href="#i-users"/></svg></span>
-    <span><b>Compartido</b><small>Con tu pareja: reparto, saldo y fotos de tickets</small></span>
+    <span><b>Compartido</b><small>Grupos: pareja, piso, viajes. Reparto y saldos</small></span>
   </button>
   <div id="chAcct" class="chacct"></div>
   <p class="credit">Diseñado por Priyank Patel</p>
@@ -264,7 +264,7 @@
     </label>
     <fieldset id="sCatWrap"><legend>Categoría</legend><div id="sCats" class="chips"></div></fieldset>
     <fieldset><legend id="sPayerLegend">Quién pagó</legend><div id="sPayer" class="chips"></div></fieldset>
-    <fieldset id="sSplitWrap"><legend>Reparto</legend><div id="sSplit" class="chips"></div>
+    <fieldset id="sSplitWrap"><legend>Reparto</legend><div id="sSplit" class="chips"></div><div id="sPeople"></div>
       <label id="sPctLabel" hidden>Parte de quien paga (%)<input id="sPct" type="number" min="0" max="100" step="1" inputmode="numeric"></label>
     </fieldset>
     <label>Fecha
@@ -301,6 +301,7 @@
   <form id="lForm" autocomplete="off" novalidate>
     <div class="grab" aria-hidden="true"></div>
     <h2>Liquidar</h2>
+    <fieldset id="lPairWrap" hidden><legend>¿Quién paga a quién?</legend><div id="lPair" class="chips"></div></fieldset>
     <p id="lDebt" class="preview"></p>
     <fieldset><legend>¿Cuánto se paga?</legend><div id="lQuick" class="chips"></div></fieldset>
     <label>Importe (€)<input id="lAmount" inputmode="decimal" placeholder="0,00"></label>

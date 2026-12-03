@@ -38,8 +38,9 @@ siempre lo revisas antes de guardar; si no se puede leer, lo rellenas a mano.
   Exporta tambien CSV con fechas y local para Excel. Las fotos se guardan comprimidas en cada movil y van dentro del archivo si lo eliges.
 
 ### Como empezar el modo compartido
-1. **Tu**: Compartido -> vuestros nombres -> *Crear grupo* -> *Enviar invitación* (WhatsApp).
+1. **Tu**: Compartido -> nombre del grupo y de los demas (2 a 20 personas) -> *Crear grupo* -> *Enviar invitación*. Varios grupos con *+ Grupo*.
 2. **Tu pareja**: abre el enlace, crea su cuenta o entra, y queda unida (sin codigos ni verificar correo). En iPhone con la app instalada: copiar el enlace y *Pegar el enlace y unirme*.
+Manual de una hoja: `docs/Manual_Nuevo_Usuario.pdf`. Con la misma cuenta se ven datos y grupos en cualquier movil o PC.
 3. **Liquidar**: Saldo -> *Liquidar* (todo, la mitad u otra cantidad). Cada pago guarda quien, cuanto, cuando, quien lo registro y lo pendiente.
 4. **Control**: *Excel del historial* (Resumen, Historial con lo borrado, Liquidaciones).
 
@@ -93,6 +94,7 @@ Los datos antiguos (v1) se migran solos al abrir la nueva version.
 - **Sincronizacion**: Firebase en tiempo real. Si los dos editan el MISMO gasto sin conexion, gana la edicion mas reciente segun el reloj de cada movil.
 - La lectura de tickets y de PDF necesita conexión la primera vez (lector ~7 MB + visor de PDF) y es aproximada.
 - Extractos: solo Trade Republic por ahora; un PDF con texto real de Trade Republic no se ha probado (solo uno en imagen).
+- En iPhone un enlace abre Safari (la app instalada no los captura): copiar invitacion y pegarla en la app. Las fotos no se sincronizan.
 - Las categorias del modo compartido son fijas (Super, Comida fuera, Casa, Ocio, Viajes, Otros).
 - Los datos estan atados a UN dispositivo/navegador: si borras los datos del sitio, se pierden. Haz una copia completa de vez en cuando.
 - No sincroniza entre movil y PC.

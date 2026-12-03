@@ -121,7 +121,7 @@ function render() {
     b.querySelector('span').textContent = labels[b.dataset.tab];
     if (b.dataset.tab === tab) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
   });
-  $('#fab').hidden = tab === 'ajustes' || (sh && !shared.hasGroup());
+  $('#fab').hidden = tab === 'ajustes' || (sh && (!shared.hasGroup() || shared.isAdding()));
   if (sh) { $('#view').innerHTML = shared.view(tab); shared.afterRender(tab); return; }
   $('#view').innerHTML = tab === 'mes' ? viewMes() : tab === 'hist' ? viewHist() : viewAjustes();
   updateLed();
@@ -431,7 +431,7 @@ async function exportFull() {
   try {
     const sh = shared.getState();
     const photos = {};
-    for (const e of sh.entries) {
+    for (const e of sh.groups.flatMap((g) => g.entries)) {
       if (e.photoId && !photos[e.photoId]) {
         const blob = await getPhoto(e.photoId);
         if (blob) photos[e.photoId] = await blobToDataURL(blob);
@@ -525,7 +525,7 @@ queueMicrotask(() => {
 /** Exporta el periodo elegido en Ajustes a .xlsx (dos hojas) o CSV. */
 async function exportPeriod(kind) {
   try {
-    const sh = shared.hasGroup() ? shared.getState() : null;
+    const sh = shared.allGroups().length ? shared.allGroups() : null;
     const includeShared = !!sh && (!$('#xShared') || $('#xShared').checked);
     const range = periodBounds($('#xPeriod').value, { today: localISO(), month: $('#xMonth').value, year: Number($('#xYear').value) }, allDates(data, sh));
     const movements = buildMovements(data, sh, range, { includeShared });

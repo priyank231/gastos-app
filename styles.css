@@ -483,3 +483,8 @@ label,legend{font-size:12.5px}
 .card .item small{line-height:1.45}
 .btn.wide{width:100%}
 .btn:disabled{opacity:.5}
+/* v28: varios grupos */
+.groups{margin:10px 0 0}
+.groups .chip{min-height:38px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.groups .chip.add{color:var(--acc)}
+.saldo .duo{flex-wrap:nowrap}

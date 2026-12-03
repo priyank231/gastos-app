@@ -5,3 +5,4 @@ node_modules/
 gastos-copia-*.json
 _*.html
 *.pdf
+!docs/Manual_Nuevo_Usuario.pdf
