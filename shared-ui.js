@@ -242,6 +242,7 @@ function setupView() {
       <div class="row"><button class="btn primary" id="gAccept">${acct.hasAccount() ? 'Unirme' : 'Crear cuenta o entrar'}</button></div>
       <div class="row"><button class="link" id="gDiscard">Descartar invitación</button></div></section>` : '';
   return `${B.groups.length ? '<div class="row"><button class="btn wide" id="gBack">‹ Volver a mis grupos</button></div>' : ''}${waiting}
+  ${B.groups.length || waiting ? '' : `<section class="card start">${h2('Compartir gastos en 3 pasos')}<ol class="steps"><li><b>Crea el grupo</b> con los nombres.</li><li><b>Envía la invitación</b> por WhatsApp.</li><li><b>Apuntad los gastos</b>: la app dice quién debe a quién.</li></ol></section>`}
   <section class="card set">${h2('Crear un grupo', 'Para dos o para más: pareja, piso, viaje… Después envías el enlace por WhatsApp y cada persona entra con su cuenta.')}
     <label>Nombre del grupo (opcional)<input id="gName" maxlength="40" placeholder="Ej. Casa, Viaje a Roma"></label>
     <label>Tu nombre<input id="gMe" maxlength="30" placeholder="Ej. Priyank" value="${esc(acct.getProfile()?.name || '')}"></label>
@@ -561,6 +562,7 @@ function sheet(html) {
   d.className = 'sheet';
   d.innerHTML = `<div class="grab" aria-hidden="true"></div>${html}`;
   document.body.append(d);
+  d.addEventListener('close', () => d.remove());
   d.showModal();
   return { d, close: () => { d.close(); d.remove(); } };
 }

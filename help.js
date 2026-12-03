@@ -18,25 +18,26 @@ const SCREENS = {
     'Aquí también están tu cuenta, la copia de seguridad, exportar a Excel y los ajustes del lector de tickets.',
     'Tus datos se sincronizan solos con la nube al cambiar algo y cada 3 minutos, y la app guarda copias automáticas en tu móvil que puedes restaurar.',
   ]],
-  'shared:mes': ['Saldo con tu pareja', [
-    'Muestra quién debe a quién: verde si te deben, naranja si debes. Se calcula con todos los gastos compartidos.',
-    'Con tres o más personas verás «Quién paga a quién». «Liquidar» registra un pago, total o parcial. Debajo ves cada pago: quién, cuánto, cuándo y lo que quedó pendiente.',
-    '«Excel del historial» guarda todos los movimientos, incluidos los borrados.',
-    'La barra indica quién ha pagado más en el periodo elegido (semana, mes o todo).',
+  'shared:mes': ['Saldo del grupo', [
+    'Arriba, en verde, está el nombre del grupo y sus personas. Toca otro nombre para cambiar de grupo o «+ Grupo» para crear uno.',
+    'La cifra grande es tu saldo: lo que te deben o lo que debes. Con tres o más personas verás «Quién paga a quién».',
+    '«Liquidar» registra un pago, de todo o de una parte.',
+    'Más abajo: gastos de la semana, el mes o todo, en qué se ha gastado y los últimos gastos. Al final, «Pagos liquidados y Excel».',
   ]],
-  'shared:hist': ['Movimientos compartidos', [
-    'Los gastos de los dos. Toca uno para editarlo y deslízalo a la izquierda para borrarlo.',
-    'Se actualizan solos en los dos móviles. Un punto naranja en «Compartido» avisa de cambios nuevos.',
+  'shared:hist': ['Movimientos del grupo', [
+    'Todos los gastos y pagos. Toca uno para editarlo y deslízalo a la izquierda para borrarlo.',
+    'Se actualizan solos en todos los móviles. Un punto naranja en «Compartido» avisa de cambios nuevos.',
   ]],
-  'shared:ajustes': ['Ajustes del compartido', [
-    'Arriba cambias de grupo o creas otro con «+ Grupo». Aquí añades personas, envías la invitación y sacas el Excel.',
-    'En «Avanzado» queda la copia manual por archivo, por si algún día cambia el servidor.',
+  'shared:ajustes': ['Ajustes del grupo', [
+    'Cambia el nombre del grupo, añade personas y envía la invitación.',
+    'En «Más opciones» están la sincronización, el código del grupo y la lectura de tickets.',
   ]],
 };
 
 const GENERAL = [
   ['☰', 'Menú: cambiar de modo, subir tus datos, tema claro u oscuro y cerrar sesión. También se abre deslizando desde el borde izquierdo.'],
-  ['↔', 'Desliza a izquierda o derecha sobre el contenido para pasar de Individual a Compartido.'],
+  ['↔', 'Desliza a izquierda o derecha sobre el contenido para pasar de Individual (azul) a Compartido (verde).'],
+  ['↓', 'Para cerrar una ventana que sube desde abajo, deslízala hacia abajo o pulsa «Cancelar».'],
   ['＋', 'El botón + añade un gasto. Con «Escanear ticket» la app lee el importe, la fecha y el comercio de una foto: revísalo antes de guardar.'],
 ];
 const LED = [
@@ -53,14 +54,14 @@ export function showHelp({ mode, tab, welcome = false }) {
   d.className = 'sheet help';
   d.innerHTML = `<div class="grab" aria-hidden="true"></div>
     <h2>${welcome ? '¡Bienvenido a Gastos!' : esc(title)}</h2>
-    ${welcome ? '<p class="mut" style="margin:4px 0 8px">Control de tus gastos y de los de tu pareja. Esta guía rápida está siempre en el botón ⓘ de arriba.</p>' : ''}
+    ${welcome ? '<p class="mut" style="margin:4px 0 8px">Control de tus gastos y de los que compartes en grupo. Esta guía rápida está siempre en el botón ⓘ de arriba.</p>' : ''}
     <h3>${welcome ? esc(title) : 'En esta pantalla'}</h3>
     <ul>${points.map((p) => `<li>${esc(p)}</li>`).join('')}</ul>
     <h3>Cómo moverte</h3>
     <ul class="gen">${GENERAL.map(([i, t]) => `<li><span class="gi">${i}</span>${esc(t)}</li>`).join('')}</ul>
     <h3>El punto de estado</h3>
     <ul class="gen">${LED.map(([c, t]) => `<li><span class="led-pill ${c}"><i class="led-dot"></i></span>${esc(t)}</li>`).join('')}</ul>
-    <p><a class="link" href="docs/Manual_Nuevo_Usuario.pdf" target="_blank" rel="noopener">Manual de nuevo usuario (PDF, una hoja)</a></p>
+    <p>Manual de una hoja (PDF): <a class="link" href="docs/Manual_iPhone.pdf" target="_blank" rel="noopener">iPhone</a> · <a class="link" href="docs/Manual_Android.pdf" target="_blank" rel="noopener">Android</a></p>
     <div class="row"><button type="button" class="btn primary" data-close>Entendido</button></div>
     <p class="credit">Diseñado por Priyank Patel</p>`;
   const close = () => { d.close(); d.remove(); };

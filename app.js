@@ -8,6 +8,7 @@ import { loadSheetJS } from './ui.js';
 import * as shared from './shared-ui.js';
 import * as acct from './account-ui.js';
 import { initSwipe } from './swipe.js';
+import { initSheetDrag } from './sheetdrag.js';
 import { initDrawer, initModeSwipe } from './drawer.js';
 import { showHelp } from './help.js';
 import { addSnap, listSnaps, getSnap, lastSnapAt } from './snaps.js';
@@ -114,7 +115,7 @@ function render() {
   maybeTour();
   const sh = appMode === 'shared';
   document.body.dataset.app = appMode;
-  document.querySelector('.top').hidden = sh && shared.hasGroup() && !shared.isAdding();       // el grupo tiene su propia cabecera
+  document.querySelector('.top').hidden = sh;                 // el compartido tiene su propia cabecera
   document.querySelectorAll('.modeseg [data-appmode]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.appmode === appMode)));
   if (sh) setNews(false);
   $('#monthTitle').textContent = sh ? shared.title() : `${MONTHS[cur.m - 1]} ${cur.y}`;
@@ -127,6 +128,7 @@ function render() {
   if (sh) { $('#view').innerHTML = shared.view(tab); shared.afterRender(tab); return; }
   $('#view').innerHTML = tab === 'mes' ? viewMes() : tab === 'hist' ? viewHist() : viewAjustes();
   updateLed();
+  document.querySelector('[data-goajustes]')?.addEventListener('click', () => document.querySelector('.tabs [data-tab=ajustes]').click());
   if (tab === 'ajustes') bindAjustes();
 }
 
@@ -218,7 +220,7 @@ function viewMes() {
   }).join('');
   const legend = spentRows.slice(0, 4).map((r) => `<span class="lg"><i style="background:hsl(${hueOf(r.name)} 70% 52%)"></i>${esc(r.name)} <b>${eur(r.spent)}</b></span>`).join('');
   const onboarding = data.categories.length === 0 && data.payments.length === 0
-    ? `<div class="card">${h2('Empieza aquí', 'Aún no hay plan de presupuesto. En <b>Ajustes</b> puedes importar tu Excel (hoja "Gastos") o escribir el presupuesto mensual de cada categoría. Con el botón + añades gastos, ingresos extra o aportaciones.')}</div>` : '';
+    ? `<div class="card start">${h2('Empieza aquí')}<ol class="steps"><li><b>Apunta un gasto</b> con el botón <b>+</b>.</li><li><b>Pon tu sueldo y presupuestos</b> en Ajustes (o importa tu Excel).</li><li><b>¿Compartes gastos?</b> Toca <b>Compartido</b> arriba y crea un grupo.</li></ol><div class="row"><button type="button" class="btn primary wide" data-goajustes>Ir a Ajustes</button></div></div>` : '';
   const rows = s.rows.map((r) => {
     const p = r.budget > 0 ? Math.min(100, (r.spent / r.budget) * 100) : (r.spent > 0 ? 100 : 0);
     const bc = r.over ? 'bad' : r.pct >= 0.85 ? 'warn' : '';
@@ -239,8 +241,8 @@ function viewMes() {
   <section class="card hero-card">${h2('Este mes', 'El círculo es tu presupuesto del mes. Cada color es una categoría y su tamaño, lo que has gastado en ella. El hueco que queda es lo que te sobra. Toca una categoría más abajo para ver sus gastos.')}<div class="hero">
     <svg class="ring" viewBox="0 0 100 100" role="img" aria-label="${pctShown}% del presupuesto gastado">
       <circle class="ring-bg" cx="50" cy="50" r="42"/>${arcs}
-      <text class="ring-t" x="50" y="56" text-anchor="middle">${pctShown}%</text></svg>
-    <div class="txt"><div class="lbl">Te queda este mes</div><div class="big">${eur(s.remaining)}</div><div class="state ${cls}">${esc(state)}</div></div></div>
+      <text class="ring-t" x="50" y="56" text-anchor="middle">${s.budget > 0 ? `${pctShown}%` : '€'}</text></svg>
+    <div class="txt"><div class="lbl">${s.budget > 0 ? 'Te queda este mes' : 'Gastado este mes'}</div><div class="big">${eur(s.budget > 0 ? s.remaining : s.spent)}</div><div class="${s.budget > 0 ? `state ${cls}` : 'small mut'}">${esc(s.budget > 0 ? state : 'Pon un presupuesto en Ajustes para ver lo que te queda')}</div></div></div>
     ${legend ? `<div class="legend">${legend}</div>` : ''}
     <div class="kpis tiles">
       <div class="kpi" style="--th:28"><span>Gastado</span><b>${eur(s.spent)}</b></div>
@@ -860,6 +862,7 @@ initDrawer({
   update: () => updateApp(),
   version: APP_VERSION,
 });
+initSheetDrag();
 initModeSwipe($('#view'), { current: () => appMode, setMode });
 $('#helpBtn').onclick = () => showHelp({ mode: appMode, tab });
 $('#led').onclick = () => showHelp({ mode: appMode, tab });
