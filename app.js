@@ -12,6 +12,7 @@ import { initSheetDrag } from './sheetdrag.js';
 import './manualview.js';
 import './calc.js';
 import './interes.js';
+import * as lists from './lists-ui.js';
 import { initDrawer, initModeSwipe } from './drawer.js';
 import { showHelp } from './help.js';
 import { addSnap, listSnaps, getSnap, lastSnapAt } from './snaps.js';
@@ -83,6 +84,8 @@ function updateLed() {
   const sts = [];
   if (acct.hasAccount()) sts.push(acct.cloudStatus());
   if (appMode === 'shared' && shared.hasGroup()) sts.push(shared.getSyncStatus());
+  const ls = lists.syncStatus();
+  if (ls) sts.push(ls);
   let cls = 'grey', txt = online ? 'Solo en este móvil' : 'Sin conexión';
   if (sts.length) {
     if (!online) { cls = 'red'; txt = 'Sin conexión'; }
@@ -116,23 +119,53 @@ function render() {
   for (const sel of ['.top', '.modebar', 'main', '.tabs']) document.querySelector(sel).hidden = choosing;
   if (choosing) { $('#fab').hidden = true; return; }
   maybeTour();
+  lists.ensureSync();
   const sh = appMode === 'shared';
+  const gastos = tab === 'mes' || tab === 'hist';
   document.body.dataset.app = appMode;
-  document.querySelector('.top').hidden = sh;                 // el compartido tiene su propia cabecera
+  document.body.dataset.tab = tab;
+  document.querySelector('.top').hidden = sh || !gastos;       // el compartido tiene su propia cabecera; Listas, Calculadoras y Perfil no llevan mes
   document.querySelectorAll('.modeseg [data-appmode]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.appmode === appMode)));
   if (sh) setNews(false);
   $('#monthTitle').textContent = sh ? shared.title() : `${MONTHS[cur.m - 1]} ${cur.y}`;
-  const labels = sh ? shared.tabLabels() : { mes: 'Resumen', hist: 'Historial', ajustes: 'Ajustes' };
-  document.querySelectorAll('.tabs button').forEach((b) => {
-    b.querySelector('span').textContent = labels[b.dataset.tab];
-    if (b.dataset.tab === tab) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+  document.querySelectorAll('.tabs button[data-tab]').forEach((b) => {
+    const on = b.dataset.tab === tab || (b.dataset.tab === 'mes' && gastos);
+    if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
   });
-  $('#fab').hidden = tab === 'ajustes' || (sh && (!shared.hasGroup() || shared.isAdding()));
-  if (sh) { $('#view').innerHTML = shared.view(tab); shared.afterRender(tab); return; }
-  $('#view').innerHTML = tab === 'mes' ? viewMes() : tab === 'hist' ? viewHist() : viewAjustes();
+  $('#fab').hidden = tab === 'ajustes' || tab === 'calc' || (sh && gastos && (!shared.hasGroup() || shared.isAdding()));
+  $('#fab').setAttribute('aria-label', tab === 'listas' ? 'Nueva lista' : 'Añadir gasto');
+  // Mientras escribes en «Añadir a…» del inicio, un cambio que llega de la nube no te quita lo escrito
+  const act = document.activeElement?.closest?.('.li-add') ? { v: document.activeElement.value } : null;
+  if (tab === 'calc' || tab === 'listas') {
+    $('#view').innerHTML = tab === 'calc' ? viewCalc() : lists.view();
+    updateLed();
+    return;
+  }
+  if (sh) {
+    const sub = shared.hasGroup() && !shared.isAdding() && gastos ? subSeg({ mes: 'Saldo', hist: 'Movimientos' }) : '';
+    $('#view').innerHTML = sub + shared.view(tab) + (tab === 'mes' && shared.hasGroup() && !shared.isAdding() ? lists.homeCard() : '');
+    shared.afterRender(tab);
+    restoreAdd(act);
+    return;
+  }
+  $('#view').innerHTML = tab === 'mes' ? subSeg({ mes: 'Resumen', hist: 'Historial' }) + viewMes() : tab === 'hist' ? subSeg({ mes: 'Resumen', hist: 'Historial' }) + viewHist() : viewAjustes();
+  restoreAdd(act);
   updateLed();
   document.querySelector('[data-goajustes]')?.addEventListener('click', () => document.querySelector('.tabs [data-tab=ajustes]').click());
   if (tab === 'ajustes') bindAjustes();
+}
+
+const subSeg = (labels) => `<div class="seg subseg" role="tablist">${Object.entries(labels).map(([t, l]) => `<button type="button" role="tab" data-sub="${t}" aria-selected="${tab === t}">${l}</button>`).join('')}</div>`;
+function restoreAdd(act) {
+  if (!act) return;
+  const i = document.querySelector('.li-add input');
+  if (i) { i.value = act.v; i.focus(); }
+}
+
+function viewCalc() {
+  return `<div class="lv-head"><h1>Calculadoras</h1></div>
+    <button type="button" class="ctool" data-calc><span class="ct-ic">${icon('calc')}</span><span><b>Calculadora</b><small>Sumas, restas, porcentajes… Copia el resultado para tus gastos.</small></span></button>
+    <button type="button" class="ctool" data-interes><span class="ct-ic alt">${icon('trend')}</span><span><b>Interés compuesto</b><small>Cuánto crece tu dinero: aportación mensual, años, inflación y objetivo.</small></span></button>`;
 }
 
 function savingsCard(s) {
@@ -209,19 +242,14 @@ function viewMes() {
     else if (isCur && s.spent > expected) { state = `Por encima del ritmo (+${eur(s.spent - expected)})`; cls = 'warn'; }
     else { state = isCur ? 'Dentro del ritmo' : 'Dentro del presupuesto'; }
   }
-  const C = 2 * Math.PI * 42;
-  const pctShown = Math.round(s.pct * 100);
-  // Círculo multicolor: un tramo por categoría (su color es el de su icono) y el hueco es lo que queda libre
+  // Barra de categorías: un tramo por categoría con gasto (su color es el de su icono)
   const spentRows = s.rows.filter((r) => r.spent > 0).sort((a, b) => b.spent - a.spent);
-  const denom = Math.max(s.budget, s.spent, 1);
-  let acc = 0;
-  const arcs = spentRows.map((r) => {
-    const len = (r.spent / denom) * C, vis = Math.max(0, len - (len > 3 ? 1.2 : 0));
-    const el = `<circle class="seg" cx="50" cy="50" r="42" transform="rotate(-90 50 50)" style="stroke:hsl(${hueOf(r.name)} 70% 52%)" stroke-dasharray="${vis.toFixed(2)} ${(C - vis).toFixed(2)}" stroke-dashoffset="${(-acc).toFixed(2)}"/>`;
-    acc += len;
-    return el;
-  }).join('');
-  const legend = spentRows.slice(0, 4).map((r) => `<span class="lg"><i style="background:hsl(${hueOf(r.name)} 70% 52%)"></i>${esc(r.name)} <b>${eur(r.spent)}</b></span>`).join('');
+  const stack = spentRows.map((r) => `<i style="flex:${r.spent.toFixed(2)};background:hsl(${hueOf(r.name)} 70% 52%)" title="${esc(r.name)}"></i>`).join('');
+  const chips = spentRows.slice(0, 3).map((r) => `<span class="cchip"><i style="background:hsl(${hueOf(r.name)} 70% 52%)"></i>${esc(r.name)} <b>${eur(r.spent)}</b></span>`).join('')
+    + (spentRows.length > 3 ? `<span class="cchip">+${spentRows.length - 3}</span>` : '');
+  const pm = cur.m === 1 ? { y: cur.y - 1, m: 12 } : { y: cur.y, m: cur.m - 1 };
+  const prevSpent = monthSummary(data, pm.y, pm.m, localISO(), { extra: [] }).spent;
+  const barPct = s.budget > 0 ? Math.min(100, (s.spent / s.budget) * 100) : 0;
   const onboarding = data.categories.length === 0 && data.payments.length === 0
     ? `<div class="card start">${h2('Empieza aquí')}<ol class="steps"><li><b>Apunta un gasto</b> con el botón <b>+</b>.</li><li><b>Pon tu sueldo y presupuestos</b> en Ajustes (o importa tu Excel).</li><li><b>¿Compartes gastos?</b> Toca <b>Compartido</b> arriba y crea un grupo.</li></ol><div class="row"><button type="button" class="btn primary wide" data-goajustes>Ir a Ajustes</button></div></div>` : '';
   const rows = s.rows.map((r) => {
@@ -240,21 +268,27 @@ function viewMes() {
     }
     return `<div class="cat">${main}</div>`;
   }).join('');
+  const recent = data.expenses.filter((e) => e.date.startsWith(`${cur.y}-${pad(cur.m)}`))
+    .sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id)).slice(0, 3)
+    .map((e) => `<button class="item" data-type="expense" data-id="${esc(e.id)}"><span>${avatar(e.category)}<span><span class="t">${esc(e.concept || e.category)}</span><small>${esc(new Date(`${e.date}T12:00:00`).toLocaleDateString('es-ES', { day: 'numeric', month: 'short' }))} · ${esc(e.category)}</small></span></span><b>-${eur(e.amount)}</b></button>`).join('');
   return `${onboarding}
-  <section class="card hero-card">${h2('Este mes', 'El círculo es tu presupuesto del mes. Cada color es una categoría y su tamaño, lo que has gastado en ella. El hueco que queda es lo que te sobra. Toca una categoría más abajo para ver sus gastos.')}<div class="hero">
-    <svg class="ring" viewBox="0 0 100 100" role="img" aria-label="${pctShown}% del presupuesto gastado">
-      <circle class="ring-bg" cx="50" cy="50" r="42"/>${arcs}
-      <text class="ring-t" x="50" y="56" text-anchor="middle">${s.budget > 0 ? `${pctShown}%` : '€'}</text></svg>
-    <div class="txt"><div class="lbl">${s.budget > 0 ? 'Te queda este mes' : 'Gastado este mes'}</div><div class="big">${eur(s.budget > 0 ? s.remaining : s.spent)}</div><div class="${s.budget > 0 ? `state ${cls}` : 'small mut'}">${esc(s.budget > 0 ? state : 'Pon un presupuesto en Ajustes para ver lo que te queda')}</div></div></div>
-    ${legend ? `<div class="legend">${legend}</div>` : ''}
-    <div class="kpis tiles">
-      <div class="kpi" style="--th:28"><span>Gastado</span><b>${eur(s.spent)}</b></div>
-      <div class="kpi" style="--th:285"><span>Presupuesto</span><b>${eur(s.budget)}</b></div>
-      <div class="kpi" style="--th:335"><span>${s.daysLeft > 0 ? `Por día (${s.daysLeft} días)` : 'Días restantes'}</span><b>${s.daysLeft > 0 ? eur(s.daily) : '0'}</b></div>
-      <div class="kpi" style="--th:145"><span>Libre tras plan e inversión</span><b>${data.income ? eur(s.free) : '-'}</b></div>
+  <section class="ghero" aria-label="Resumen del mes">
+    <div class="gh-top"><small>${s.budget > 0 ? 'Gastado este mes' : 'Gastado este mes'}</small><button type="button" class="gh-i" data-ghelp aria-label="Qué significa">i</button></div>
+    <div class="gbig">${eur(s.spent)}${s.budget > 0 ? ` <em>/ ${eur(s.budget)}</em>` : ''}</div>
+    ${s.budget > 0 ? `<div class="gbar ${cls}" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(barPct)}" aria-label="Presupuesto gastado"><i style="width:${barPct}%"></i></div>
+    <div class="gstate ${cls}">${esc(state)}</div>` : '<div class="gstate">Pon un presupuesto en Perfil para ver lo que te queda</div>'}
+    <div class="gstats">
+      <div>Te quedan<b>${s.budget > 0 ? eur(s.remaining) : '-'}</b></div>
+      <div>${s.daysLeft > 0 ? 'Al día' : 'Días'}<b>${s.daysLeft > 0 ? eur(s.daily) : '0'}</b></div>
+      <div>Días<b>${s.daysLeft}</b></div>
+      <div>${data.income ? 'Libre' : 'Mes ant.'}<b>${data.income ? eur(s.free) : eur(prevSpent)}</b></div>
     </div></section>
-  ${savingsCard(s)}${goalsCard()}${bigCard()}
-  <section class="card">${h2('Por categoría', 'Cada barra compara lo gastado con el presupuesto de la categoría. Toca una categoría con gasto para ver sus movimientos del mes. Si la barra se pone roja, te has pasado.')}${rows || `<div class="empty">${icon('chart')}<br>Sin categorías todavía.</div>`}</section>`;
+  <section class="card gcats">${h2('Por categoría', 'Cada color es una categoría y su tamaño, lo que has gastado en ella. Toca «Ver detalle» para comparar con el presupuesto y ver cada gasto.')}
+    ${stack ? `<div class="stack">${stack}</div><div class="cchips">${chips}</div>` : '<p class="small mut" style="margin:0">Aún no hay gastos este mes.</p>'}
+    ${rows ? `<details class="gdetail"><summary>Ver detalle</summary>${rows}</details>` : ''}</section>
+  ${lists.homeCard()}
+  ${recent ? `<section class="card grecent">${h2('Últimos movimientos')}${recent}<button type="button" class="link" data-sub="hist">Ver historial</button></section>` : ''}
+  ${savingsCard(s)}${goalsCard()}${bigCard()}`;
 }
 
 function viewHist() {
@@ -451,7 +485,7 @@ async function exportFull() {
         if (blob) photos[e.photoId] = await blobToDataURL(blob);
       }
     }
-    const backup = buildBackup({ individual: data, shared: sh, photos, settings: { autoRead: autoReadOn() } });
+    const backup = buildBackup({ individual: data, shared: sh, photos, settings: { autoRead: autoReadOn() }, lists: lists.getStore() });
     const r = await deliver(`gastos-copia-completa-${localISO()}.json`, JSON.stringify(backup), 'application/json');
     if (r === 'cancelled') return;
     markBackup();
@@ -470,6 +504,7 @@ async function restoreFull(ev) {
     await addSnap(data, 'Antes de recuperar una copia');
     data = b.individual; save();
     if (b.shared) shared.setState(b.shared);
+    if (b.lists) lists.setStore(b.lists);
     for (const [id, url] of Object.entries(b.photos)) await putPhoto(id, await dataURLToBlob(url)).catch(() => {});
     if (b.kind === 'completa') setAutoRead(b.settings.autoRead);
     render();
@@ -801,7 +836,11 @@ $('#pDelete').onclick = () => {
 };
 
 // ---------- navegación ----------
-$('#fab').onclick = () => (appMode === 'shared' ? shared.openAdd() : openForm('expense'));
+$('#fab').onclick = () => {
+  if (tab === 'listas') return lists.startNew();
+  if (tab !== 'mes' && tab !== 'hist') { tab = 'mes'; render(); }
+  return appMode === 'shared' ? shared.openAdd() : openForm('expense');
+};
 $('#view').addEventListener('click', (e) => {
   if (e.target.closest('[data-act=import]')) { $('#impFile').click(); return; }
   const payBtn = e.target.closest('[data-pay]');
@@ -837,7 +876,14 @@ initSwipe($('#view'), (el) => {
 });
 $('#impFile').onchange = (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) imp.startImport(f); };
 const enterView = (dir = '') => { const v = $('#view'); v.classList.remove('from-left', 'from-right'); if (dir) v.classList.add(dir); v.classList.add('enter'); setTimeout(() => v.classList.remove('enter', 'from-left', 'from-right'), 650); };   // animación solo al cambiar de pestaña
-document.querySelectorAll('.tabs button').forEach((b) => { b.onclick = () => { tab = b.dataset.tab; render(); enterView(); }; });
+const goTab = (t) => { if (t === tab) return; tab = t; render(); enterView(); scrollTo(0, 0); };
+document.querySelectorAll('.tabs button[data-tab]').forEach((b) => { b.onclick = () => goTab(b.dataset.tab); });
+addEventListener('gastos:gotab', (e) => goTab(e.detail));
+document.addEventListener('click', (e) => {
+  const sub = e.target.closest('[data-sub]');
+  if (sub) { goTab(sub.dataset.sub); return; }
+  if (e.target.closest('[data-ghelp]')) showHelp({ mode: appMode, tab: 'mes' });
+});
 const shift = (d) => {
   if (appMode === 'shared') { shared.shift(d); render(); return; }
   cur.m += d; if (cur.m < 1) { cur.m = 12; cur.y--; } if (cur.m > 12) { cur.m = 1; cur.y++; } render();
@@ -867,6 +913,7 @@ shared.init({ backupCard, render, goShared: () => { if (appMode === 'shared') { 
   if (data.expenses.length + data.incomes.length + data.investments.length + data.payments.length === 0) return;
   if (Date.now() - (await lastSnapAt()) > 20 * 3600 * 1000) addSnap(data, 'Copia automática diaria');
 })();
+lists.init({ getUid: () => acct.getUser()?.uid || '', getGroups: () => shared.allGroups(), render });
 initDrawer({
   getState: () => { const p = acct.getProfile(); return { name: p?.name || 'Yo', email: p?.email || '', hasAccount: acct.hasAccount(), isLocal: acct.isLocal(), mode: appMode }; },
   setMode: (m) => setMode(m, m === 'shared' ? 'from-right' : 'from-left'),

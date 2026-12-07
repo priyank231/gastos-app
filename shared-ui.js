@@ -399,7 +399,7 @@ export function afterRender(tab) {
   document.querySelectorAll('[data-group]').forEach((b) => { b.onclick = () => switchGroup(b.dataset.group); });
   document.querySelectorAll('[data-newgroup]').forEach((b) => { b.onclick = () => { adding = true; rerender(); }; });
   document.querySelectorAll('[data-shift]').forEach((b) => { b.onclick = () => { shift(Number(b.dataset.shift)); rerender(); }; });
-  document.querySelectorAll('[data-gotab]').forEach((b) => { b.onclick = () => document.querySelector(`.tabs [data-tab=${b.dataset.gotab}]`).click(); });
+  document.querySelectorAll('[data-gotab]').forEach((b) => { b.onclick = () => dispatchEvent(new CustomEvent('gastos:gotab', { detail: b.dataset.gotab })); });
   document.querySelectorAll('[data-hideinvite]').forEach((b) => { b.onclick = () => { hideInvite(S.groupId); rerender(); toast('Aviso oculto. Puedes invitar desde Ajustes.'); }; });
   document.querySelectorAll('[data-paybox]').forEach((d) => { d.ontoggle = () => { paysOpen = d.open; }; });
   document.querySelectorAll('[data-pay]').forEach((b) => { b.onclick = () => openSettle(b.dataset.pay); });
