@@ -122,7 +122,7 @@ function render() {
   lists.ensureSync();
   const sh = appMode === 'shared';
   const gastos = tab === 'mes' || tab === 'hist';
-  document.body.dataset.app = appMode;
+  document.body.dataset.app = appMode; document.documentElement.dataset.app = appMode;   // fondo con tono del modo: azul individual, verde compartido
   document.body.dataset.tab = tab;
   document.querySelector('.top').hidden = sh || !gastos;       // el compartido tiene su propia cabecera; Listas, Calculadoras y Perfil no llevan mes
   document.querySelectorAll('.modeseg [data-appmode]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.appmode === appMode)));
