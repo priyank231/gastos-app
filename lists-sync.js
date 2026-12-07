@@ -30,9 +30,13 @@ export async function pushDocs(space, uid, docs) {
 export async function listenDocs(space, uid, { onDocs, onStatus }) {
   guard();
   const { lib, db } = await getFirestoreKit();
-  return lib.onSnapshot(lib.collection(db, ...path(space, uid)), (snap) => {
+  let fromServer = false;
+  // includeMetadataChanges: sin esto, cuando la nube confirma la copia local SIN cambios no llega aviso y el LED se queda en ámbar.
+  return lib.onSnapshot(lib.collection(db, ...path(space, uid)), { includeMetadataChanges: true }, (snap) => {
     const rows = snap.docChanges().filter((c) => c.type !== 'removed').map((c) => c.doc.data());
-    addRead(Math.max(1, rows.length));
+    if (rows.length) addRead(rows.length);
+    else if (!snap.metadata.fromCache && !fromServer) addRead(1);
+    if (!snap.metadata.fromCache) fromServer = true;
     onStatus(snap.metadata.fromCache && !snap.metadata.hasPendingWrites ? 'cache' : 'ok');
     onDocs(rows);
   }, (err) => onStatus(statusFor(err)));

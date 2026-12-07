@@ -150,9 +150,13 @@ export async function pushEntries(groupId, entries) {
 export async function listen(groupId, { onEntries, onGroup, onStatus }) {
   guard();
   const { doc, collection, onSnapshot } = await load();
-  const stopE = onSnapshot(collection(db, 'groups', groupId, 'entries'), (snap) => {
+  let fromServer = false;
+  // includeMetadataChanges: avisa también cuando la nube confirma la copia local sin cambios (si no, el LED se queda en ámbar).
+  const stopE = onSnapshot(collection(db, 'groups', groupId, 'entries'), { includeMetadataChanges: true }, (snap) => {
     const rows = snap.docChanges().filter((c) => c.type !== 'removed').map((c) => c.doc.data());
-    addRead(Math.max(1, rows.length));
+    if (rows.length) addRead(rows.length);
+    else if (!snap.metadata.fromCache && !fromServer) addRead(1);
+    if (!snap.metadata.fromCache) fromServer = true;
     onStatus(snap.metadata.fromCache && !snap.metadata.hasPendingWrites ? 'cache' : 'ok');
     onEntries(rows);                         // también vacío: avisa de que ya llegó el primer estado de la nube
   }, (err) => onStatus(statusFor(err)));
