@@ -1,7 +1,7 @@
 // Listas: estado local, sincronización y pantallas (tarjeta del inicio, pestaña Listas y detalle de una lista).
 // Espacios: 'me' (mis listas; en la nube de mi cuenta si tengo) y 'g:<grupo>' (compartidas con un grupo).
 import { newList, newItem, mergeDocs, touch, listsOf, grouped, progress, clearDone, removeList, findPending, validateStore, TEMPLATES, itemsOf,
-  fixDates, isoDay, addDays, weekStart, fromIso, onDay, dateLabel, whenOf, plan, monthGrid, shortDay } from './lists.js';
+  fixDates, parseBulk, bulkTitle, isoDay, addDays, weekStart, fromIso, onDay, dateLabel, whenOf, plan, monthGrid, shortDay } from './lists.js';
 import { pushDocs, listenDocs } from './lists-sync.js';
 import { groupLabel } from './shared.js';
 import { $, esc, toast, confirmSheet, icon, hueOf } from './ui.js';
@@ -94,15 +94,47 @@ function addList(k, tpl = 'super', name = '', date = '', end = '') {
   changed(k, [l, ...items]);
   return l;
 }
-function addItem(k, listId, text) {
+/** Prepara un producto a partir del texto («2 leche», «pan x3»). Devuelve el documento creado o sumado (sin guardar). */
+function prepItem(k, listId, text, done = false, now = Date.now()) {
   const name = String(text || '').trim();
-  if (!name) return;
+  if (!name) return null;
   const m = /^(\d{1,2})\s*[x×]?\s+(.+)$/i.exec(name) || /^(.+?)\s*[x×]\s*(\d{1,2})$/i.exec(name);
   const [qty, nm] = m ? (/^\d/.test(m[1]) ? [Number(m[1]), m[2]] : [Number(m[2]), m[1]]) : [1, name];
-  const docs = docsOf(k), same = findPending(docs, listId, nm);
-  if (same) { touch(same, { qty: Math.min(99, same.qty + qty) }); changed(k, [same]); return; }
-  const it = newItem(listId, nm, myId(k), Date.now(), qty);
-  docs.push(it); changed(k, [it]);
+  const docs = docsOf(k), same = !done && findPending(docs, listId, nm);
+  if (same) return touch(same, { qty: Math.min(99, same.qty + qty) }, now);
+  const it = newItem(listId, nm, myId(k), now, qty);
+  if (done) it.done = true;
+  docs.push(it);
+  return it;
+}
+function addItem(k, listId, text) { const d = prepItem(k, listId, text); if (d) changed(k, [d]); }
+/** Añade muchos productos de una nota pegada. Devuelve cuántos. */
+function addMany(k, listId, raw) {
+  const rows = parseBulk(raw), t0 = Date.now(), out = [];
+  rows.forEach((r, i) => { const d = prepItem(k, listId, r.text, r.done, t0 + i); if (d && !out.includes(d)) out.push(d); });
+  if (out.length) { changed(k, out); toast(`${rows.length} producto${rows.length === 1 ? '' : 's'} añadido${rows.length === 1 ? '' : 's'}`); }
+  return rows.length;
+}
+/** Hoja para pegar una nota en una lista que ya existe. */
+function pasteSheet(k, listId) {
+  const l = findDoc(k, listId);
+  const m = document.createElement('dialog');
+  m.className = 'sheet lmenu lnew';
+  m.innerHTML = `<form method="dialog"><div class="grab" aria-hidden="true"></div><h2>📋 Pegar lista</h2>
+    <p class="small mut" style="margin:-6px 0 2px">Pega tu nota: un producto por línea (o separados por comas). Se quitan guiones y casillas.</p>
+    <textarea name="b" class="ln-bulk" rows="8" placeholder="- 2 leche&#10;- Pan&#10;- Huevos x6&#10;- Tomates"></textarea>
+    <button class="btn primary ln-go" value="ok" disabled>Añadir a ${esc(l?.name || 'la lista')}</button>
+    <button type="button" class="btn ghost ln-no">Cancelar</button></form>`;
+  bulkCount(m, l?.name || 'la lista');
+  m.querySelector('.ln-no').onclick = () => m.close('');
+  m.addEventListener('close', () => { if (m.returnValue === 'ok') addMany(k, listId, m.querySelector('textarea').value); m.remove(); });
+  document.body.append(m); m.showModal(); m.querySelector('textarea').focus();
+}
+/** Botón con el número de productos que se van a añadir, al escribir o pegar. */
+function bulkCount(root, target, verb = 'Añadir') {
+  const ta = root.querySelector('textarea'), go = root.querySelector('.ln-go');
+  const upd = () => { const n = parseBulk(ta.value).length; if (target) { go.disabled = !n; go.textContent = n ? `${verb} ${n} producto${n === 1 ? '' : 's'}` : `${verb} a ${target}`; } };
+  ta.addEventListener('input', upd); upd();
 }
 const findDoc = (k, id) => docsOf(k).find((d) => d.id === id);
 function toggle(k, id) { const d = findDoc(k, id); if (d) { touch(d, { done: !d.done }); changed(k, [d]); } }
@@ -131,7 +163,7 @@ const who = (k, by) => {
 };
 const people = (info) => (info.group ? `<span class="avs">${info.group.members.slice(0, 4).map((m) => `<span class="av" style="background:hsl(${hueOf(m.name)} 55% 48%)">${esc(m.name[0] || '?')}</span>`).join('')}</span>` : '');
 const ref = (k, id) => `${esc(k)}|${esc(id)}`;
-const tplPills = (k = '') => `<div class="tpls">${Object.entries(TEMPLATES).map(([t, v]) => `<button type="button" class="pill" data-l-new="${t}"${k ? ` data-l-space="${esc(k)}"` : ''}>${v.emoji} ${esc(v.name)}</button>`).join('')}<button type="button" class="pill" data-l-new="blank"${k ? ` data-l-space="${esc(k)}"` : ''}>＋ Otra</button></div>`;
+const tplPills = (k = '') => `<div class="tpls">${Object.entries(TEMPLATES).map(([t, v]) => `<button type="button" class="pill" data-l-new="${t}"${k ? ` data-l-space="${esc(k)}"` : ''}>${v.emoji} ${esc(v.name)}</button>`).join('')}<button type="button" class="pill" data-l-new="blank"${k ? ` data-l-space="${esc(k)}"` : ''}>＋ Otra</button><button type="button" class="pill" data-l-new="nota"${k ? ` data-l-space="${esc(k)}"` : ''}>📋 Desde una nota</button></div>`;
 
 /** Tarjeta «Mis listas» del inicio. */
 export function homeCard() {
@@ -259,9 +291,9 @@ function drawOpen() {
       <div class="ld-head"><button type="button" class="arr" data-l-close aria-label="Volver">${icon('left')}</button>
         <div class="tt"><h2>${esc(l.emoji)} ${esc(l.name)}</h2><small>${st}${sync}</small></div>
         <button type="button" class="arr" data-l-menu aria-label="Opciones">⋯</button></div>
-      <div class="sumbar"><div><small>Pendiente</small><b>${p.total - p.done} de ${p.total}</b></div>${people(info)}</div></div>
+      <div class="sumbar"><div><small>Pendiente</small><b>${p.total - p.done} de ${p.total}</b></div>${people(info)}<button type="button" class="paste-btn" data-l-paste="${ref(k, id)}">📋 Pegar lista</button></div></div>
     ${g.sections.map((s) => `<div class="sec">${esc(s.section)}</div><div class="grp">${s.items.map(row).join('')}</div>`).join('')}
-    ${!p.total ? '<div class="empty" style="padding:30px 0"><h3>Lista vacía</h3><p>Escribe abajo lo que necesitas.<br>Ej.: «3 aguacates» o «leche x2».</p></div>' : ''}
+    ${!p.total ? '<div class="empty" style="padding:30px 0"><h3>Lista vacía</h3><p>Escribe abajo lo que necesitas.<br>Ej.: «3 aguacates» o «leche x2».<br>¿Lo tienes en una nota? Pulsa «📋 Pegar lista».</p></div>' : ''}
     ${g.done.length ? `<div class="sec">Cogido (${g.done.length})<button type="button" class="link" data-l-clear>Vaciar</button></div><div class="grp">${g.done.map(row).join('')}</div>` : ''}
     <div style="height:90px"></div>
     <form class="lin" data-l-add="${ref(k, id)}"><input name="t" placeholder="Añadir producto…" maxlength="80" autocomplete="off" enterkeyhint="done" value="${esc(keep)}"><button type="submit" class="btn primary">Añadir</button></form>`;
@@ -358,24 +390,36 @@ async function askNew(tpl, presetSpace, presetDate = '') {
   const r = await new Promise((res) => {
     const m = document.createElement('dialog');
     m.className = 'sheet lmenu lnew';
-    const t = TEMPLATES[tpl] || { name: '', emoji: '📝' };
+    const t = TEMPLATES[tpl] || (tpl === 'nota' ? { name: '', emoji: '📋' } : { name: '', emoji: '📝' });
     const who = (s) => (s.group ? `${s.group.members?.length || 2} personas · se sincroniza` : 'Solo en tu cuenta');
     const pre = presetSpace || 'me';
     m.innerHTML = `<form method="dialog"><div class="grab" aria-hidden="true"></div><h2>${esc(t.emoji)} Nueva lista</h2>
-      <label class="ln-lab">Nombre<input name="n" maxlength="80" value="${esc(t.name)}" placeholder="Ej. Cumpleaños" enterkeyhint="done" autocomplete="off"></label>
+      ${tpl === 'nota' ? '<label class="ln-lab">Pega tu nota<textarea name="b" class="ln-bulk" rows="6" placeholder="Compra:&#10;- 2 leche&#10;- Pan&#10;- Huevos x6"></textarea></label>' : ''}
+      <label class="ln-lab">Nombre<input name="n" maxlength="80" value="${esc(t.name)}" placeholder="${tpl === 'nota' ? 'Se toma de la nota o pon uno' : 'Ej. Cumpleaños'}" enterkeyhint="done" autocomplete="off"></label>
       ${datesHtml(presetDate, '', tpl)}
       ${sps.length > 1 ? `<div class="ln-lab">¿Quién la ve?</div><div class="ln-opts">${sps.map((s) => `<label class="ln-opt"><input type="radio" name="s" value="${esc(s.key)}"${s.key === pre ? ' checked' : ''}><span class="ln-ic">${s.group ? '👥' : '👤'}</span><span class="ln-tx"><b>${esc(s.group ? s.label : 'Solo yo')}</b><small>${esc(who(s))}</small></span><span class="ln-dot" aria-hidden="true"></span></label>`).join('')}</div>` : ''}
       <button class="btn primary ln-go" value="ok">Crear lista</button>
       <button type="button" class="btn ghost ln-no" value="">Cancelar</button></form>`;
     const read = wireDates(m);
+    if (tpl === 'nota') {
+      const ta = m.querySelector('textarea'), nm = m.querySelector('input[name=n]'), go = m.querySelector('.ln-go');
+      ta.addEventListener('input', () => {
+        const n = parseBulk(ta.value).length;
+        go.textContent = n ? `Crear lista con ${n} producto${n === 1 ? '' : 's'}` : 'Crear lista';
+        if (!nm.dataset.edited) nm.value = bulkTitle(ta.value);
+      });
+      nm.addEventListener('input', () => { nm.dataset.edited = '1'; });
+    }
     m.querySelector('.ln-no').onclick = () => m.close('');
     m.querySelector('input[name=n]').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); m.close('ok'); } });
-    m.addEventListener('close', () => { const f = new FormData(m.querySelector('form')); res(m.returnValue === 'ok' ? { n: f.get('n'), s: f.get('s') || pre, ...read() } : null); m.remove(); });
+    m.addEventListener('close', () => { const f = new FormData(m.querySelector('form')); res(m.returnValue === 'ok' ? { n: f.get('n'), s: f.get('s') || pre, b: f.get('b') || '', ...read() } : null); m.remove(); });
     document.body.append(m); m.showModal();
-    if (tpl === 'blank' && sps.length < 2) m.querySelector('input[name=n]').focus(); else m.querySelector('.ln-go').focus({ preventScroll: true });
+    if (tpl === 'nota') m.querySelector('textarea').focus();
+    else if (tpl === 'blank' && sps.length < 2) m.querySelector('input[name=n]').focus(); else m.querySelector('.ln-go').focus({ preventScroll: true });
   });
   if (!r) return;
-  const l = addList(r.s, tpl, String(r.n || '').trim(), r.date, r.end);
+  const l = addList(r.s, tpl === 'nota' ? 'blank' : tpl, String(r.n || '').trim() || bulkTitle(r.b) || (tpl === 'nota' ? 'Lista' : ''), r.date, r.end);
+  if (r.b) addMany(r.s, l.id, r.b);
   if (r.date) { selDay = ''; calMonth = null; }
   openList(r.s, l.id);
 }
@@ -397,6 +441,7 @@ document.addEventListener('click', (e) => {
   if ((b = t.closest('[data-l-filter]'))) { filter = b.dataset.lFilter; H.render(); return; }
   if (t.closest('[data-l-close]')) { document.querySelector('dialog.ldetail')?.close(); return; }
   if (t.closest('[data-l-menu]')) { listMenu(); return; }
+  if ((b = t.closest('[data-l-paste]'))) { const [k, id] = parseRef(b.dataset.lPaste); pasteSheet(k, id); return; }
   if (t.closest('[data-l-clear]') && openKey) { clearAll(openKey.space, openKey.id); }
 });
 document.addEventListener('submit', (e) => {
@@ -405,11 +450,21 @@ document.addEventListener('submit', (e) => {
   e.preventDefault();
   const [k, id] = parseRef(f.dataset.lAdd);
   const inp = f.querySelector('input');
-  addItem(k, id, inp.value);
-  inp.value = '';
+  const v = inp.value;
+  inp.value = '';               // vaciar ANTES de añadir: al redibujar no debe volver el texto
+  if (/\n/.test(v)) addMany(k, id, v); else addItem(k, id, v);
   const again = f.closest('dialog') ? null : `[data-l-add="${f.dataset.lAdd}"] input`;
   if (!f.closest('dialog')) requestAnimationFrame(() => document.querySelector(again)?.focus());
   else f.querySelector('input')?.focus();
+});
+document.addEventListener('paste', (e) => {
+  const f = e.target.closest?.('[data-l-add]');
+  const txt = e.clipboardData?.getData('text') || '';
+  if (!f || !/\n/.test(txt.trim())) return;
+  e.preventDefault();
+  const [k, id] = parseRef(f.dataset.lAdd);
+  e.target.value = '';
+  addMany(k, id, txt);
 });
 document.addEventListener('input', (e) => {
   if (e.target.id !== 'lQuery') return;

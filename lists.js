@@ -186,3 +186,30 @@ export function monthGrid(y, m) {
   const start = weekStart(first);
   return Array.from({ length: 42 }, (_, i) => { const day = addDays(start, i); return { day, inMonth: fromIso(day).getMonth() === m }; });
 }
+
+/**
+ * Convierte una nota pegada en productos: una línea = un producto (o «a, b, c» en una sola línea).
+ * Quita viñetas (-, •, *, 1., 1), casillas ([ ], ☐) y marca como cogido lo que viene con [x], ✓, ✔ o ✅.
+ * Devuelve [{ text, done }] (text conserva la cantidad: «2 leche», «pan x3»).
+ */
+export function parseBulk(raw) {
+  let lines = String(raw || '').replace(/\r/g, '').split(/\n+/);
+  if (lines.filter((l) => l.trim()).length === 1 && /[,;]/.test(lines.join(''))) lines = lines.join('').split(/[,;]/);
+  const out = [];
+  for (let l of lines) {
+    l = l.trim();
+    let done = false;
+    if (/^(\[[xX✓]\]|[✓✔✅☑])\s*/.test(l)) done = true;
+    l = l.replace(/^(\[[ xX✓]?\]|[☐☑✓✔✅]|[-–—•·*+▪◦>]|\d{1,2}[.)](?=\s))\s*/u, '').replace(/^(\[[ xX✓]?\]|[☐☑✓✔✅])\s*/u, '').trim();
+    if (/\s(✓|✔|✅)$/.test(l)) { done = true; l = l.replace(/\s(✓|✔|✅)$/, '').trim(); }
+    if (l && !/^#/.test(l) && !/:$/.test(l)) out.push({ text: l.slice(0, MAX_NAME), done });   // «Compra:» es un título
+  }
+  return out.slice(0, 200);
+}
+
+/** Título de una nota pegada («Compra:» o «# Viaje») para nombrar la lista. '' si no hay. */
+export function bulkTitle(raw) {
+  const first = String(raw || '').split(/\n/).map((l) => l.trim()).find(Boolean) || '';
+  const m = /^#+\s*(.+)$/.exec(first) || /^(.+):$/.exec(first);
+  return m ? m[1].trim().slice(0, MAX_NAME) : '';
+}
