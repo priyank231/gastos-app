@@ -731,6 +731,7 @@ dialog.ldetail{padding-top:0}
 .step button{width:32px;height:32px;border:0;background:transparent;color:var(--acc);font-size:18px;font-weight:700;cursor:pointer}
 .step b{min-width:18px;text-align:center;font-variant-numeric:tabular-nums}
 .lin{position:sticky;bottom:0;display:flex;gap:8px;padding:10px 0 4px;background:linear-gradient(transparent,var(--card) 30%)}
+dialog.ldetail .lin{padding:10px 0 calc(8px + env(safe-area-inset-bottom));background:var(--bg);border-image:linear-gradient(var(--bg),var(--bg)) fill 0 // 0 100vmax;box-shadow:0 -14px 14px -12px rgba(0,0,0,.25)}
 .lin input{flex:1;min-height:50px}
 .lin .btn{flex:none;min-height:50px;padding:0 18px}
 dialog.lmenu{display:flex;flex-direction:column;gap:8px}
@@ -813,3 +814,26 @@ dialog.lnew .ln-bulk{width:100%;min-height:150px;font:inherit;font-size:16px;lin
 dialog.lnew .ln-go:disabled{opacity:.5}
 .paste-btn{border:0;font:inherit;font-size:13.5px;font-weight:650;color:var(--acc);background:var(--acc-soft);border-radius:999px;padding:8px 12px;min-height:38px;cursor:pointer;margin-left:8px;white-space:nowrap}
 dialog.lnew .ln-bulk:focus{outline:2px solid var(--acc);outline-offset:0}
+
+/* v37.2 secciones con color */
+.ldetail{--sec-bg:hsl(var(--h) 85% 94%);--sec-ink:hsl(var(--h) 55% 34%);--sec-line:hsl(var(--h) 60% 55%)}
+:root[data-theme=dark] .ldetail .lsect,:root[data-theme=dark] .ld-chip{--sec-bg:hsl(var(--h) 35% 20%);--sec-ink:hsl(var(--h) 75% 78%);--sec-line:hsl(var(--h) 55% 58%)}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .ldetail .lsect,:root:not([data-theme=light]) .ld-chip{--sec-bg:hsl(var(--h) 35% 20%);--sec-ink:hsl(var(--h) 75% 78%);--sec-line:hsl(var(--h) 55% 58%)}}
+.ldetail .lsect{--sec-bg:hsl(var(--h) 85% 94%);--sec-ink:hsl(var(--h) 55% 34%);--sec-line:hsl(var(--h) 60% 55%);margin-top:16px;scroll-margin-top:230px}
+.ldetail .lsect .sec{justify-content:flex-start;gap:9px;margin:0 2px 8px;font-size:12.5px;color:var(--sec-ink)}
+.ldetail .sec-ic{width:30px;height:30px;border-radius:10px;display:grid;place-items:center;font-size:16px;background:var(--sec-bg);flex:none}
+.ldetail .sec-t{flex:1}
+.ldetail .sec-n{font-size:12px;font-weight:750;letter-spacing:0;min-width:24px;text-align:center;padding:2px 8px;border-radius:99px;background:var(--sec-bg);color:var(--sec-ink)}
+.ldetail .lsect .grp{background:var(--card);border-radius:18px;box-shadow:0 0 0 .5px var(--line) inset,inset 4px 0 0 var(--sec-line)}
+.ldetail .lsect .it{padding-left:16px}
+.ldetail .lsect .cbx:not(.on){border-color:var(--sec-line)}
+.ldetail .ldone .grp{opacity:.75}
+.sb-l{flex:1;min-width:0}
+.sb-bar{display:block;height:6px;border-radius:6px;background:var(--line);margin-top:7px;max-width:160px;overflow:hidden}
+.sb-bar i{display:block;height:100%;border-radius:6px;background:linear-gradient(90deg,var(--mint),#22d3ee)}
+.ld-chips{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin:10px calc(-1 * var(--gut)) 0;padding:2px var(--gut) 4px}
+.ld-chips::-webkit-scrollbar{display:none}
+.ld-chip{--sec-bg:hsl(var(--h) 85% 94%);--sec-ink:hsl(var(--h) 55% 34%);flex:none;border:0;font:inherit;font-size:13px;font-weight:650;padding:7px 11px;border-radius:99px;background:var(--sec-bg);color:var(--sec-ink);cursor:pointer;white-space:nowrap}
+.ld-chip b{font-size:11.5px;opacity:.75;margin-left:2px}
+dialog.ldetail{padding-bottom:0}
+.ldetail .sharel{font:inherit;font-size:inherit;font-weight:650;padding:0;border:0;background:none;color:var(--acc);cursor:pointer}

@@ -5,7 +5,15 @@ import { uid } from './core.js';
 
 export const MAX_NAME = 80;
 export const SECTIONS = ['Fruta y verdura', 'Carne y pescado', 'Lácteos y huevos', 'Panadería', 'Despensa', 'Bebidas',
-  'Congelados', 'Limpieza', 'Higiene', 'Bebé y mascotas', 'Viaje', 'Casa', 'Otros'];
+  'Congelados', 'Limpieza', 'Higiene', 'Bebé y mascotas', 'Documentos', 'Ropa', 'Calzado', 'Electrónica', 'Medicinas', 'Viaje', 'Casa', 'Otros'];
+const TRIP = ['Documentos', 'Ropa', 'Calzado', 'Higiene', 'Electrónica', 'Medicinas', 'Viaje'];
+/** Emoji y tono de color de cada sección (para la pantalla de la lista). */
+export const SECTION_META = {
+  'Fruta y verdura': ['🥬', 135], 'Carne y pescado': ['🥩', 5], 'Lácteos y huevos': ['🥛', 45], 'Panadería': ['🥖', 30],
+  'Despensa': ['🫙', 25], 'Bebidas': ['🥤', 195], 'Congelados': ['🧊', 200], 'Limpieza': ['🧽', 175], 'Higiene': ['🧴', 290],
+  'Bebé y mascotas': ['🍼', 330], 'Documentos': ['🪪', 220], 'Ropa': ['👕', 250], 'Calzado': ['👟', 20], 'Electrónica': ['🔌', 210],
+  'Medicinas': ['💊', 350], 'Viaje': ['🧳', 265], 'Casa': ['🏠', 95], 'Otros': ['📦', 230],
+};
 
 const WORDS = {
   'Fruta y verdura': 'manzana pera platano plátano naranja limon limón fresa uva melon melón sandia sandía kiwi aguacate tomate lechuga cebolla ajo patata zanahoria pimiento calabacin calabacín pepino espinaca brocoli brócoli fruta verdura champiñon champiñón mango piña',
@@ -15,18 +23,28 @@ const WORDS = {
   'Despensa': 'arroz pasta macarrones espagueti harina azucar azúcar sal aceite vinagre cafe café te té cacao cereales legumbres garbanzos lentejas tomate frito conserva especias miel mermelada chocolate',
   'Bebidas': 'agua zumo refresco cola cerveza vino bebida tónica',
   'Congelados': 'congelado congelados helado pizza hielo',
-  'Limpieza': 'detergente lejia lejía suavizante lavavajillas fregasuelos estropajo bayeta bolsas basura papel cocina limpiador',
-  'Higiene': 'champu champú gel jabon jabón pasta dientes cepillo desodorante papel higienico higiénico compresas cuchillas crema protector solar',
-  'Bebé y mascotas': 'pañal pañales toallitas pienso arena gato perro',
-  'Viaje': 'pasaporte dni billete billetes maleta cargador adaptador bañador toalla gafas sol neceser tarjeta embarque',
+  'Limpieza': 'detergente lejia lejía suavizante lavavajillas fregasuelos estropajo bayeta bolsas basura limpiador',
+  'Higiene': 'champu champú gel jabon jabón dientes dental cepillo desodorante higienico higiénico compresas tampones cuchillas maquinilla crema hidratante protector solar perfume colonia maquillaje desmaquillante peine cepillo laca gomina colutorio hilo bastoncillos',
+  'Bebé y mascotas': 'pañal pañales toallitas biberon biberón chupete pienso arena gato perro',
+  'Documentos': 'dni pasaporte billete billetes embarque visado esta carnet permiso seguro reserva reservas tarjeta tarjetas sanitaria documentos papeles entradas',
+  'Ropa': 'ropa jersey camisa camisas camiseta camisetas pantalon pantalón pantalones vaquero vaqueros calcetin calcetín calcetines calzoncillo calzoncillos bragas sujetador chaqueta abrigo cazadora parka chaleco sudadera pijama falda vestido bufanda guantes gorro gorra cinturon cinturón corbata traje mallas leggings termica térmica termicas térmicas polo chandal chándal shorts bermudas bañador bikini americana blusa top interior',
+  'Calzado': 'zapatos zapato zapatillas zapatilla botas bota sandalias chanclas mocasines tacones deportivas',
+  'Electrónica': 'cargador cargadores adaptador adaptadores movil móvil reloj auriculares cascos portatil portátil tablet ipad powerbank bateria batería cable cables camara cámara enchufe ladron ladrón kindle ordenador',
+  'Medicinas': 'medicina medicinas medicamento medicamentos pastillas paracetamol ibuprofeno tiritas botiquin botiquín termometro termómetro antihistaminico antihistamínico vitaminas',
+  'Viaje': 'maleta maletas mochila neceser toalla gafas almohada candado paraguas',
+  'Casa': 'bombilla bombillas pilas tornillos pintura enchufes velas',
 };
 const norm = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
 const INDEX = Object.entries(WORDS).map(([sec, w]) => [sec, w.split(' ').map(norm)]);
 
 /** Sección probable de un producto por sus palabras (o 'Otros'). */
 export function guessSection(name) {
+  // gana la primera palabra que se reconoce: «Jersey crema» es ropa, «Crema hidratante» es higiene
   const words = norm(name).split(/[^a-zñ0-9]+/).filter(Boolean);
-  for (const [sec, list] of INDEX) if (words.some((w) => list.includes(w) || list.includes(w.replace(/s$/, '')) || list.includes(w.replace(/es$/, '')))) return sec;
+  for (const w of words) {
+    const forms = [w, w.replace(/s$/, ''), w.replace(/es$/, '')];
+    for (const [sec, list] of INDEX) if (forms.some((f) => list.includes(f))) return sec;
+  }
   return 'Otros';
 }
 
@@ -83,7 +101,9 @@ export const itemsOf = (docs, listId) => docs.filter((d) => d.kind === 'item' &&
 export function grouped(docs, listId) {
   const items = itemsOf(docs, listId).sort((a, b) => a.created - b.created || a.id.localeCompare(b.id));
   const pending = items.filter((i) => !i.done);
-  const sections = SECTIONS.map((s) => ({ section: s, items: pending.filter((i) => i.section === s) })).filter((g) => g.items.length);
+  const sec = (i) => guessSection(i.name);   // siempre por el nombre: las mejoras del diccionario arreglan listas antiguas
+  const trip = pending.filter((i) => TRIP.includes(sec(i))).length > pending.length / 3;   // maleta: documentos y ropa primero
+  const sections = (trip ? [...TRIP, ...SECTIONS.filter((x) => !TRIP.includes(x))] : SECTIONS).map((s) => ({ section: s, items: pending.filter((i) => sec(i) === s) })).filter((g) => g.items.length);
   return { sections, done: items.filter((i) => i.done).sort((a, b) => b.updated - a.updated) };
 }
 

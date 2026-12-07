@@ -1,6 +1,6 @@
 // Listas: estado local, sincronización y pantallas (tarjeta del inicio, pestaña Listas y detalle de una lista).
 // Espacios: 'me' (mis listas; en la nube de mi cuenta si tengo) y 'g:<grupo>' (compartidas con un grupo).
-import { newList, newItem, mergeDocs, touch, listsOf, grouped, progress, clearDone, removeList, findPending, validateStore, TEMPLATES, itemsOf,
+import { newList, newItem, mergeDocs, touch, listsOf, grouped, progress, clearDone, removeList, findPending, validateStore, TEMPLATES, SECTION_META, itemsOf,
   fixDates, parseBulk, bulkTitle, isoDay, addDays, weekStart, fromIso, onDay, dateLabel, whenOf, plan, monthGrid, shortDay } from './lists.js';
 import { pushDocs, listenDocs } from './lists-sync.js';
 import { groupLabel } from './shared.js';
@@ -289,12 +289,13 @@ function drawOpen() {
   const focus = document.activeElement?.closest?.('.lin');
   d.innerHTML = `<div class="ld-top"><div class="grab" aria-hidden="true"></div>
       <div class="ld-head"><button type="button" class="arr" data-l-close aria-label="Volver">${icon('left')}</button>
-        <div class="tt"><h2>${esc(l.emoji)} ${esc(l.name)}</h2><small>${st}${sync}</small></div>
+        <div class="tt"><h2>${esc(l.emoji)} ${esc(l.name)}</h2><small>${st}${sync}${k === 'me' ? ' · <button type="button" class="link sharel" data-l-share>👥 Compartir</button>' : ''}</small></div>
         <button type="button" class="arr" data-l-menu aria-label="Opciones">⋯</button></div>
-      <div class="sumbar"><div><small>Pendiente</small><b>${p.total - p.done} de ${p.total}</b></div>${people(info)}<button type="button" class="paste-btn" data-l-paste="${ref(k, id)}">📋 Pegar lista</button></div></div>
-    ${g.sections.map((s) => `<div class="sec">${esc(s.section)}</div><div class="grp">${s.items.map(row).join('')}</div>`).join('')}
+      <div class="sumbar"><div class="sb-l"><small>Pendiente</small><b>${p.total - p.done} de ${p.total}</b><span class="sb-bar"><i style="width:${p.total ? Math.round((p.done / p.total) * 100) : 0}%"></i></span></div>${people(info)}<button type="button" class="paste-btn" data-l-paste="${ref(k, id)}">📋 Pegar lista</button></div>
+      ${g.sections.length > 1 ? `<div class="ld-chips">${g.sections.map((x, i) => { const [em, h] = SECTION_META[x.section] || ['📦', 230]; return `<button type="button" class="ld-chip" style="--h:${h}" data-l-jump="${i}">${em} ${esc(x.section)} <b>${x.items.length}</b></button>`; }).join('')}</div>` : ''}</div>
+    ${g.sections.map((s, i) => { const [em, h] = SECTION_META[s.section] || ['📦', 230]; return `<section class="lsect" id="lsec${i}" style="--h:${h}"><div class="sec"><span class="sec-ic" aria-hidden="true">${em}</span><span class="sec-t">${esc(s.section)}</span><span class="sec-n">${s.items.length}</span></div><div class="grp">${s.items.map(row).join('')}</div></section>`; }).join('')}
     ${!p.total ? '<div class="empty" style="padding:30px 0"><h3>Lista vacía</h3><p>Escribe abajo lo que necesitas.<br>Ej.: «3 aguacates» o «leche x2».<br>¿Lo tienes en una nota? Pulsa «📋 Pegar lista».</p></div>' : ''}
-    ${g.done.length ? `<div class="sec">Cogido (${g.done.length})<button type="button" class="link" data-l-clear>Vaciar</button></div><div class="grp">${g.done.map(row).join('')}</div>` : ''}
+    ${g.done.length ? `<section class="lsect ldone" style="--h:155"><div class="sec"><span class="sec-ic" aria-hidden="true">✅</span><span class="sec-t">Cogido</span><span class="sec-n">${g.done.length}</span><button type="button" class="link" data-l-clear>Vaciar</button></div><div class="grp">${g.done.map(row).join('')}</div></section>` : ''}
     <div style="height:90px"></div>
     <form class="lin" data-l-add="${ref(k, id)}"><input name="t" placeholder="Añadir producto…" maxlength="80" autocomplete="off" enterkeyhint="done" value="${esc(keep)}"><button type="submit" class="btn primary">Añadir</button></form>`;
   if (focus) d.querySelector('.lin input').focus();
@@ -309,6 +310,7 @@ async function listMenu() {
     m.className = 'sheet lmenu';
     m.innerHTML = `<div class="grab" aria-hidden="true"></div><h2>${esc(l.emoji)} ${esc(l.name)}</h2>
       <button type="button" class="btn wide" data-v="date">${l.date ? 'Cambiar fecha' : 'Poner fecha'}</button>
+      ${k === 'me' ? '<button type="button" class="btn wide" data-v="share">👥 Compartir con un grupo</button>' : ''}
       <button type="button" class="btn wide" data-v="rename">Cambiar nombre</button>
       <button type="button" class="btn wide" data-v="clear">Vaciar lo cogido</button>
       <button type="button" class="btn danger wide" data-v="del">Borrar lista</button>
@@ -317,7 +319,8 @@ async function listMenu() {
     m.addEventListener('close', () => { res(m.returnValue); m.remove(); });
     document.body.append(m); m.showModal();
   });
-  if (pick === 'date') {
+  if (pick === 'share') shareList(k, id);
+  else if (pick === 'date') {
     const r = await askDates(l.date, l.end, `${l.emoji} ${l.name}`);
     if (r) { touch(l, fixDates(r.date, r.end)); changed(k, [l]); }
   } else if (pick === 'rename') {
@@ -331,6 +334,36 @@ async function listMenu() {
     document.querySelector('dialog.ldetail')?.close();
     toast('Lista borrada', 'Deshacer', () => { gone.forEach((x) => touch(x, { deleted: false })); changed(k, gone); });
   }
+}
+/** Pasa una lista mía a un grupo (con todos sus productos). Desde ese momento la ve y edita todo el grupo. */
+async function shareList(k, id) {
+  const groups = spaces().filter((x) => x.group);
+  if (!groups.length) { toast('Primero crea o únete a un grupo en «Compartido»'); return; }
+  const l = findDoc(k, id);
+  const to = await new Promise((res) => {
+    const m = document.createElement('dialog');
+    m.className = 'sheet lmenu lnew';
+    m.innerHTML = `<form method="dialog"><div class="grab" aria-hidden="true"></div><h2>👥 Compartir «${esc(l.name)}»</h2>
+      <p class="small mut" style="margin:-6px 0 4px">La lista pasa al grupo con todos sus productos. Todos podrán verla, marcar y añadir.</p>
+      <div class="ln-opts">${groups.map((g, i) => `<label class="ln-opt"><input type="radio" name="s" value="${esc(g.key)}"${i === 0 ? ' checked' : ''}><span class="ln-ic">👥</span><span class="ln-tx"><b>${esc(g.label)}</b><small>${g.group.members?.length || 2} personas · se sincroniza</small></span><span class="ln-dot" aria-hidden="true"></span></label>`).join('')}</div>
+      <button class="btn primary ln-go" value="ok">Compartir lista</button><button type="button" class="btn ghost ln-no">Cancelar</button></form>`;
+    m.querySelector('.ln-no').onclick = () => m.close('');
+    m.addEventListener('close', () => { res(m.returnValue === 'ok' ? new FormData(m.querySelector('form')).get('s') : ''); m.remove(); });
+    document.body.append(m); m.showModal(); m.querySelector('.ln-go').focus({ preventScroll: true });
+  });
+  if (!to) return;
+  const src = docsOf(k).filter((d) => !d.deleted && (d.id === id || (d.kind === 'item' && d.listId === id)));
+  const t0 = Date.now(), me = myId(to);
+  const copies = src.map((d, i) => ({ ...d, by: me, updated: t0 + i, deleted: false }));
+  const dst = space(to).docs;
+  for (const c of copies) { const j = dst.findIndex((x) => x.id === c.id); if (j >= 0) dst[j] = c; else dst.push(c); }
+  const inDetail = !!document.querySelector('dialog.ldetail');
+  if (inDetail) openKey = { space: to, id };   // antes de borrar la mía: la hoja sigue abierta con la del grupo
+  changed(to, copies);
+  changed(k, removeList(docsOf(k), id));
+  setPick(to, id);
+  if (!inDetail) openList(to, id);
+  toast(`Lista compartida con ${spaceInfo(to).label}`);
 }
 function clearAll(k, id) {
   const gone = clearDone(docsOf(k), id);
@@ -441,6 +474,8 @@ document.addEventListener('click', (e) => {
   if ((b = t.closest('[data-l-filter]'))) { filter = b.dataset.lFilter; H.render(); return; }
   if (t.closest('[data-l-close]')) { document.querySelector('dialog.ldetail')?.close(); return; }
   if (t.closest('[data-l-menu]')) { listMenu(); return; }
+  if (t.closest('[data-l-share]') && openKey) { shareList(openKey.space, openKey.id); return; }
+  if ((b = t.closest('[data-l-jump]'))) { document.getElementById(`lsec${b.dataset.lJump}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
   if ((b = t.closest('[data-l-paste]'))) { const [k, id] = parseRef(b.dataset.lPaste); pasteSheet(k, id); return; }
   if (t.closest('[data-l-clear]') && openKey) { clearAll(openKey.space, openKey.id); }
 });

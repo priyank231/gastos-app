@@ -6,7 +6,7 @@ test('secciones adivinadas por palabras', () => {
   assert.equal(guessSection('Aguacates'), 'Fruta y verdura');
   assert.equal(guessSection('Leche de avena'), 'Lácteos y huevos');
   assert.equal(guessSection('Detergente'), 'Limpieza');
-  assert.equal(guessSection('Cargador del móvil'), 'Viaje');
+  assert.equal(guessSection('Cargador del móvil'), 'Electrónica');
   assert.equal(guessSection('Algo raro'), 'Otros');
 });
 
@@ -106,4 +106,24 @@ test('pegar nota: viñetas, casillas, comas y cantidades', () => {
   assert.equal(bulkTitle('Compra:\n- leche'), 'Compra');
   assert.equal(bulkTitle('# Viaje Roma\nDNI'), 'Viaje Roma');
   assert.equal(bulkTitle('leche\npan'), '');
+});
+
+test('secciones de viaje: la primera palabra manda', () => {
+  assert.equal(guessSection('Jersey crema cremallera'), 'Ropa');
+  assert.equal(guessSection('Crema hidratante'), 'Higiene');
+  assert.equal(guessSection('Camisa marrón cuadros pana'), 'Ropa');
+  assert.equal(guessSection('camisetas térmicas'), 'Ropa');
+  assert.equal(guessSection('Pantalón vaquero azul oscuro'), 'Ropa');
+  assert.equal(guessSection('Perfume y desodorante'), 'Higiene');
+  assert.equal(guessSection('DNI'), 'Documentos');
+  assert.equal(guessSection('cargador de móvil y reloj'), 'Electrónica');
+  assert.equal(guessSection('Adaptador EEUU'), 'Electrónica');
+  assert.equal(guessSection('Viaje NY maletas'), 'Viaje');
+  assert.equal(guessSection('Zapatillas deporte'), 'Calzado');
+  assert.equal(guessSection('Pan integral'), 'Panadería');
+});
+
+test('lista de viaje: documentos y ropa primero', () => {
+  const docs = ['Perfume', 'DNI', 'Camisa', 'Leche'].map((n, i) => ({ ...newItem('L', n, '', i + 1), id: 'x' + i }));
+  assert.deepEqual(grouped(docs, 'L').sections.map((s) => s.section), ['Documentos', 'Ropa', 'Higiene', 'Lácteos y huevos']);
 });
