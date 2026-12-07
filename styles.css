@@ -737,3 +737,20 @@ dialog.lmenu{display:flex;flex-direction:column;gap:8px}
 dialog.lmenu[open]{display:flex}
 dialog.lmenu .btn{flex:none;width:100%}
 dialog.lmenu .pills{display:flex;gap:6px;flex-wrap:wrap}
+
+/* v36.1 nueva lista: opciones grandes, botón a todo el ancho */
+dialog.lnew form{display:flex;flex-direction:column;gap:10px}
+dialog.lnew .ln-lab{font-size:13px;font-weight:600;color:var(--mut);display:flex;flex-direction:column;gap:6px}
+dialog.lnew .ln-lab input{font-size:17px;color:var(--ink)}
+dialog.lnew .ln-opts{display:flex;flex-direction:column;gap:8px}
+dialog.lnew .ln-opt{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:14px;background:var(--soft);cursor:pointer;min-height:58px}
+dialog.lnew .ln-opt input{position:absolute;opacity:0;width:1px;height:1px}
+dialog.lnew .ln-ic{font-size:22px;width:28px;text-align:center}
+dialog.lnew .ln-tx{flex:1;display:flex;flex-direction:column;min-width:0}
+dialog.lnew .ln-tx b{font-size:15.5px;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+dialog.lnew .ln-tx small{font-size:12.5px;color:var(--mut)}
+dialog.lnew .ln-dot{width:22px;height:22px;border-radius:50%;box-shadow:0 0 0 2px var(--line) inset;flex:none}
+dialog.lnew .ln-opt:has(input:checked){background:var(--acc-soft);box-shadow:0 0 0 2px var(--acc) inset}
+dialog.lnew .ln-opt:has(input:checked) .ln-dot{box-shadow:0 0 0 7px var(--acc) inset}
+dialog.lnew .ln-opt:has(input:focus-visible){outline:2px solid var(--acc);outline-offset:2px}
+dialog.lnew .ln-go{margin-top:8px;min-height:52px;font-size:16.5px}

@@ -261,15 +261,18 @@ async function askNew(tpl, presetSpace) {
   if (tpl === 'blank' || (sps.length > 1 && !presetSpace)) {
     const r = await new Promise((res) => {
       const m = document.createElement('dialog');
-      m.className = 'sheet lmenu';
+      m.className = 'sheet lmenu lnew';
       const t = TEMPLATES[tpl] || { name: '', emoji: '📝' };
+      const who = (s) => (s.group ? `${s.group.members?.length || 2} personas · se sincroniza` : 'Solo en tu cuenta');
       m.innerHTML = `<form method="dialog"><div class="grab" aria-hidden="true"></div><h2>${esc(t.emoji)} Nueva lista</h2>
-        <label>Nombre<input name="n" maxlength="80" value="${esc(t.name)}" placeholder="Ej. Cumpleaños"></label>
-        ${sps.length > 1 ? `<label>Compartir con</label><div class="pills">${sps.map((s, i) => `<label class="pill"><input type="radio" name="s" value="${esc(s.key)}"${i === 0 ? ' checked' : ''}> ${esc(s.label)}</label>`).join('')}</div>` : ''}
-        <div class="row"><button type="button" class="btn ghost" value="">Cancelar</button><button class="btn primary" value="ok">Crear</button></div></form>`;
-      m.querySelector('.btn.ghost').onclick = () => m.close('');
+        <label class="ln-lab">Nombre<input name="n" maxlength="80" value="${esc(t.name)}" placeholder="Ej. Cumpleaños" enterkeyhint="done" autocomplete="off"></label>
+        ${sps.length > 1 ? `<div class="ln-lab">¿Quién la ve?</div><div class="ln-opts">${sps.map((s, i) => `<label class="ln-opt"><input type="radio" name="s" value="${esc(s.key)}"${i === 0 ? ' checked' : ''}><span class="ln-ic">${s.group ? '👥' : '👤'}</span><span class="ln-tx"><b>${esc(s.group ? s.label : 'Solo yo')}</b><small>${esc(who(s))}</small></span><span class="ln-dot" aria-hidden="true"></span></label>`).join('')}</div>` : ''}
+        <button class="btn primary ln-go" value="ok">Crear lista</button>
+        <button type="button" class="btn ghost ln-no" value="">Cancelar</button></form>`;
+      m.querySelector('.ln-no').onclick = () => m.close('');
+      m.querySelector('input[name=n]').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); m.close('ok'); } });
       m.addEventListener('close', () => { const f = new FormData(m.querySelector('form')); res(m.returnValue === 'ok' ? { n: f.get('n'), s: f.get('s') || 'me' } : null); m.remove(); });
-      document.body.append(m); m.showModal(); m.querySelector('input[name=n]').focus();
+      document.body.append(m); m.showModal(); if (sps.length < 2) m.querySelector('input[name=n]').focus(); else m.querySelector('.ln-go').focus({ preventScroll: true });
     });
     if (!r) return;
     k = r.s; name = String(r.n || '').trim();
