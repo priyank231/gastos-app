@@ -66,3 +66,32 @@ test('normDoc rechaza basura y validateStore limpia', () => {
   assert.deepEqual(Object.keys(s.spaces), ['me']);
   assert.deepEqual(s.spaces.me.dirty, ['l1']);
 });
+
+import { fixDates, whenOf, plan, dateLabel, weekStart, monthGrid, onDay, addDays } from '../lists.js';
+test('fechas: normaliza, etiqueta y reparte', () => {
+  assert.deepEqual(fixDates('2026-12-11', '2026-12-14'), { date: '2026-12-11', end: '2026-12-14' });
+  assert.deepEqual(fixDates('2026-12-11', '2026-12-10'), { date: '2026-12-11', end: '' });
+  assert.deepEqual(fixDates('basura', '2026-12-14'), { date: '', end: '' });
+  assert.deepEqual(fixDates('2026-02-31', ''), { date: '', end: '' });
+  assert.equal(dateLabel({ date: '2026-12-11', end: '2026-12-14' }), '11–14 dic');
+  assert.equal(dateLabel({ date: '2026-12-30', end: '2027-01-02' }), '30 dic – 2 ene');
+  assert.equal(dateLabel({ date: '2026-12-12', end: '' }), 'Sáb 12 dic');
+  const T = '2026-12-07';
+  assert.equal(whenOf({ date: '2026-12-08' }, T).text, 'Mañana');
+  assert.equal(whenOf({ date: '2026-12-11' }, T).text, 'Faltan 4 días');
+  assert.equal(whenOf({ date: '2026-12-07' }, T).when, 'today');
+  assert.equal(whenOf({ date: '2026-12-05', end: '2026-12-09' }, T).text, 'En curso');
+  assert.equal(whenOf({ date: '2026-12-01' }, T).when, 'past');
+  assert.equal(whenOf({ date: '' }, T).when, 'none');
+  const L = [{ id: 'a', date: '2026-12-11', created: 1 }, { id: 'b', date: '', created: 2 }, { id: 'c', date: '2026-12-01', created: 3 }, { id: 'd', date: '2026-12-08', created: 4 }];
+  const p = plan(L, T);
+  assert.deepEqual(p.upcoming.map((x) => x.id), ['d', 'a']);
+  assert.deepEqual(p.undated.map((x) => x.id), ['b']);
+  assert.deepEqual(p.past.map((x) => x.id), ['c']);
+  assert.equal(weekStart('2026-12-13'), '2026-12-07');
+  assert.equal(addDays('2026-12-31', 1), '2027-01-01');
+  const g = monthGrid(2026, 11);
+  assert.equal(g.length, 42); assert.equal(g[0].day, '2026-11-30'); assert.equal(g[1].day, '2026-12-01');
+  assert.ok(onDay({ date: '2026-12-11', end: '2026-12-14' }, '2026-12-13'));
+  assert.ok(!onDay({ date: '2026-12-11', end: '' }, '2026-12-12'));
+});

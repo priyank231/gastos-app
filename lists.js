@@ -39,8 +39,8 @@ export const TEMPLATES = {
 const clip = (s, n = MAX_NAME) => String(s ?? '').trim().slice(0, n);
 const okId = (id) => typeof id === 'string' && id.length > 0 && id.length <= 64 && !id.includes('/');
 
-export function newList(name, emoji = '📝', by = '', now = Date.now()) {
-  return { id: uid(), kind: 'list', name: clip(name) || 'Lista', emoji: clip(emoji, 8) || '📝', by, created: now, updated: now, deleted: false };
+export function newList(name, emoji = '📝', by = '', now = Date.now(), date = '', end = '') {
+  return { id: uid(), kind: 'list', name: clip(name) || 'Lista', emoji: clip(emoji, 8) || '📝', ...fixDates(date, end), by, created: now, updated: now, deleted: false };
 }
 export function newItem(listId, name, by = '', now = Date.now(), qty = 1) {
   const n = clip(name);
@@ -52,7 +52,7 @@ export function normDoc(d) {
   if (!d || typeof d !== 'object' || !okId(d.id) || (d.kind !== 'list' && d.kind !== 'item')) return null;
   const base = { id: d.id, kind: d.kind, name: clip(d.name) || (d.kind === 'list' ? 'Lista' : 'Producto'), by: clip(d.by, 64),
     created: Number(d.created) || 0, updated: Number(d.updated) || 0, deleted: !!d.deleted };
-  if (d.kind === 'list') return { ...base, emoji: clip(d.emoji, 8) || '📝' };
+  if (d.kind === 'list') return { ...base, emoji: clip(d.emoji, 8) || '📝', ...fixDates(d.date, d.end) };
   if (!okId(d.listId)) return null;
   return { ...base, listId: d.listId, qty: Math.max(1, Math.min(99, Math.round(Number(d.qty)) || 1)),
     section: SECTIONS.includes(d.section) ? d.section : 'Otros', note: clip(d.note, 80), done: !!d.done };
@@ -120,4 +120,69 @@ export function validateStore(obj) {
     out.spaces[k] = { docs, dirty: (Array.isArray(v?.dirty) ? v.dirty : []).filter((id) => ids.has(id)) };
   }
   return out;
+}
+
+// ---------- Fechas de las listas (día de la compra, ida y vuelta del viaje) ----------
+// date = 'AAAA-MM-DD' o '' (sin fecha). end = último día ('' si es un solo día). Siempre en hora local.
+const ISO = /^\d{4}-\d{2}-\d{2}$/;
+const okIso = (s) => typeof s === 'string' && ISO.test(s) && isoDay(fromIso(s)) === s;   // rechaza 31 de febrero
+
+/** Normaliza fechas: sin `date` no hay `end`; `end` anterior o igual a `date` se quita. */
+export function fixDates(date, end) {
+  const d = okIso(date) ? date : '';
+  const e = d && okIso(end) && end > d ? end : '';
+  return { date: d, end: e };
+}
+
+const p2 = (n) => String(n).padStart(2, '0');
+/** Date -> 'AAAA-MM-DD' (hora local). */
+export const isoDay = (dt = new Date()) => `${dt.getFullYear()}-${p2(dt.getMonth() + 1)}-${p2(dt.getDate())}`;
+export const fromIso = (s) => new Date(`${s}T12:00:00`);
+export const addDays = (s, n) => { const d = fromIso(s); d.setDate(d.getDate() + n); return isoDay(d); };
+/** Lunes de la semana de ese día. */
+export const weekStart = (s) => addDays(s, -((fromIso(s).getDay() + 6) % 7));
+/** Días entre dos fechas (b − a). */
+export const daysBetween = (a, b) => Math.round((fromIso(b) - fromIso(a)) / 864e5);
+
+/** ¿La lista ocupa ese día? */
+export const onDay = (l, day) => !!l.date && l.date <= day && day <= (l.end || l.date);
+
+const WD = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
+const MO = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+export const shortDay = (s) => { const d = fromIso(s); return `${WD[d.getDay()]} ${d.getDate()}`; };
+
+/** Texto corto de las fechas: «Sáb 12 dic» o «11–14 dic» (o «30 dic – 2 ene»). */
+export function dateLabel(l) {
+  if (!l.date) return '';
+  const a = fromIso(l.date);
+  if (!l.end) return `${WD[a.getDay()]} ${a.getDate()} ${MO[a.getMonth()]}`;
+  const b = fromIso(l.end);
+  return a.getMonth() === b.getMonth() ? `${a.getDate()}–${b.getDate()} ${MO[b.getMonth()]}` : `${a.getDate()} ${MO[a.getMonth()]} – ${b.getDate()} ${MO[b.getMonth()]}`;
+}
+
+/** Estado respecto a hoy: { when: 'none'|'soon'|'today'|'now'|'past', text, days }. */
+export function whenOf(l, today) {
+  if (!l.date) return { when: 'none', text: '', days: null };
+  const last = l.end || l.date;
+  if (last < today) return { when: 'past', text: 'Pasada', days: daysBetween(today, last) };
+  if (l.date <= today) return l.end ? { when: 'now', text: l.date === today ? 'Empieza hoy' : 'En curso', days: 0 } : { when: 'today', text: 'Hoy', days: 0 };
+  const n = daysBetween(today, l.date);
+  return { when: 'soon', text: n === 1 ? 'Mañana' : `Faltan ${n} días`, days: n };
+}
+
+/** Reparte listas: próximas (por fecha), sin fecha y pasadas (la más reciente primero). */
+export function plan(lists, today) {
+  const dated = lists.filter((l) => l.date);
+  return {
+    upcoming: dated.filter((l) => (l.end || l.date) >= today).sort((a, b) => a.date.localeCompare(b.date) || a.created - b.created),
+    undated: lists.filter((l) => !l.date),
+    past: dated.filter((l) => (l.end || l.date) < today).sort((a, b) => (b.end || b.date).localeCompare(a.end || a.date)),
+  };
+}
+
+/** Celdas del mes (empieza en lunes, 6 semanas): [{ day, inMonth }]. */
+export function monthGrid(y, m) {
+  const first = isoDay(new Date(y, m, 1, 12));
+  const start = weekStart(first);
+  return Array.from({ length: 42 }, (_, i) => { const day = addDays(start, i); return { day, inMonth: fromIso(day).getMonth() === m }; });
 }
