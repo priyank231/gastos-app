@@ -33,9 +33,10 @@ Si cambias archivos, sube `VERSION` en `sw.js` y `APP_VERSION` en `ui.js`.
 
 ## 5. Con Claude Code en el otro PC
 Abre la carpeta del repo y dile: "Lee README.md y CONTINUAR.md y sigue el proyecto".
-### Estado actual: **v38** (07/12/2026) · en validación unos días
+### Estado actual: **v38.2** (07/12/2026) · en validación unos días
 | Versión | Qué cambió |
 |---|---|
+| v38.2 | Tono de color por modo otra vez: fondo azul en Individual y verde en Compartido; botón + con degradado del modo. |
 | v38 | Panel de Gastos «Limpio»: anillo de %, aviso de ritmo, 3 categorías con presupuesto y «Ver todas», botones Ahorro / Objetivos / Grandes gastos. Colores de categoría `--cs1..7` validados para daltonismo. |
 | v37.3 | «👥 Compartir»: una lista mía pasa a un grupo con sus productos (`shareList`). |
 | v37.2 | Secciones Documentos, Ropa, Calzado, Electrónica, Medicinas; manda la primera palabra; se recalcula por nombre; colores por sección y accesos rápidos. |

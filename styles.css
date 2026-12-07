@@ -886,3 +886,13 @@ dialog.ldetail{padding-bottom:0}
 .atile.on{box-shadow:0 0 0 2px var(--acc) inset;background:var(--acc-soft)}
 .lhome .lh-head h2{font-size:16px!important;font-weight:750!important;text-transform:none!important;letter-spacing:0!important;color:var(--ink)!important}
 .atile{display:flex;flex-direction:column}.atile b{margin-top:auto;padding-top:2px}.atile small{line-height:1.25}
+
+/* v38.2: cada modo con su tono de fondo (azul individual, verde compartido) */
+:root[data-app=ind]{--bg:#e9f0fc}
+:root[data-app=shared]{--bg:#e6f4ec}
+:root[data-theme=dark][data-app=ind]{--bg:#060d1a}
+:root[data-theme=dark][data-app=shared]{--bg:#05130b}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light])[data-app=ind]{--bg:#060d1a}:root:not([data-theme=light])[data-app=shared]{--bg:#05130b}}
+.ahero{background:linear-gradient(160deg,var(--acc-soft),var(--card) 72%)}
+.tabs .fab{background:linear-gradient(135deg,var(--acc),var(--acc2))!important;color:var(--acc-ink)}
+.top{background:color-mix(in srgb,var(--bg) 86%,transparent)}
