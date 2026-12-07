@@ -230,6 +230,7 @@ function bigCard() {
     ${all.length > active.length ? `<details class="adv" style="margin-top:12px"><summary>Ver todos (${all.length})</summary>${all.map(row).join('')}</details>` : ''}</section>`;
 }
 
+let homeTile = '', homeAllCats = false;   // inicio: botón abierto (ahorro/obj/big) y «Ver todas» las categorías
 function viewMes() {
   const shareNow = data.includeShared ? shared.myMonthShare(cur.y, cur.m) : 0;
   const s = monthSummary(data, cur.y, cur.m, localISO(), { extra: shareNow > 0 ? [{ name: 'Compartido (mi parte)', amount: shareNow }] : [] });
@@ -244,9 +245,6 @@ function viewMes() {
   }
   // Barra de categorías: un tramo por categoría con gasto (su color es el de su icono)
   const spentRows = s.rows.filter((r) => r.spent > 0).sort((a, b) => b.spent - a.spent);
-  const stack = spentRows.map((r) => `<i style="flex:${r.spent.toFixed(2)};background:hsl(${hueOf(r.name)} 70% 52%)" title="${esc(r.name)}"></i>`).join('');
-  const chips = spentRows.slice(0, 3).map((r) => `<span class="cchip"><i style="background:hsl(${hueOf(r.name)} 70% 52%)"></i>${esc(r.name)} <b>${eur(r.spent)}</b></span>`).join('')
-    + (spentRows.length > 3 ? `<span class="cchip">+${spentRows.length - 3}</span>` : '');
   const pm = cur.m === 1 ? { y: cur.y - 1, m: 12 } : { y: cur.y, m: cur.m - 1 };
   const prevSpent = monthSummary(data, pm.y, pm.m, localISO(), { extra: [] }).spent;
   const barPct = s.budget > 0 ? Math.min(100, (s.spent / s.budget) * 100) : 0;
@@ -271,24 +269,43 @@ function viewMes() {
   const recent = data.expenses.filter((e) => e.date.startsWith(`${cur.y}-${pad(cur.m)}`))
     .sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id)).slice(0, 3)
     .map((e) => `<button class="item" data-type="expense" data-id="${esc(e.id)}"><span>${avatar(e.category)}<span><span class="t">${esc(e.concept || e.category)}</span><small>${esc(new Date(`${e.date}T12:00:00`).toLocaleDateString('es-ES', { day: 'numeric', month: 'short' }))} · ${esc(e.category)}</small></span></span><b>-${eur(e.amount)}</b></button>`).join('');
+  // Color de cada categoría: su posición en Ajustes (sigue a la categoría, no al ranking). Paleta validada para daltonismo.
+  const slotOf = (name) => { const i = data.categories.findIndex((c) => c.name === name); return i >= 0 && i < 7 ? `var(--cs${i + 1})` : 'var(--cs0)'; };
+  const top = spentRows.slice(0, 3).map((r) => {
+    const p = r.budget > 0 ? Math.min(100, (r.spent / r.budget) * 100) : 0;
+    const over = !r.extra && r.budget > 0 && r.spent > r.budget;
+    const sub = r.extra ? 'Tu parte de los gastos compartidos' : r.budget > 0 ? (over ? `▲ ${Math.round((r.spent / r.budget) * 100)} % de ${eur(r.budget)} · superado` : `${Math.round((r.spent / r.budget) * 100)} % de ${eur(r.budget)}`) : 'Sin presupuesto';
+    return `<div class="acrow"><i class="adot" style="background:${slotOf(r.name)}"></i><span class="an">${esc(r.name)}</span><span class="av num">${eur(r.spent)}</span>
+      ${r.budget > 0 && !r.extra ? `<span class="abar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(p)}" aria-label="${esc(r.name)}"><i style="width:${p}%;background:${over ? 'var(--st-bad)' : slotOf(r.name)}"></i></span>` : ''}
+      <span class="asub${over ? ' bad' : ''}">${esc(sub)}</span></div>`;
+  }).join('');
+  const R = 38, C = 2 * Math.PI * R, ringP = s.budget > 0 ? Math.min(1, s.spent / s.budget) : 0;
+  const pillIcon = cls === 'bad' ? '▲' : cls === 'warn' ? '⚠︎' : '✓';
+  const goalsN = goalTotals(data).length;
+  const bigN = data.payments.filter((x) => paymentShare(x, cur.y, cur.m) > 0).length;
+  const tile = (k, emo, label, val) => `<button type="button" class="atile${homeTile === k ? ' on' : ''}" data-tile="${k}" aria-expanded="${homeTile === k}"><span class="ati">${emo}</span><small>${label}</small><b class="num">${val}</b></button>`;
+  const tileBody = homeTile === 'ahorro' ? savingsCard(s) : homeTile === 'obj' ? (goalsCard() || `<section class="card"><p class="small mut" style="margin:0">Aún no tienes objetivos. Créalos en <b>Perfil</b>.</p></section>`) : homeTile === 'big' ? bigCard() : '';
   return `${onboarding}
-  <section class="ghero" aria-label="Resumen del mes">
-    <div class="gh-top"><small>${s.budget > 0 ? 'Gastado este mes' : 'Gastado este mes'}</small><button type="button" class="gh-i" data-ghelp aria-label="Qué significa">i</button></div>
-    <div class="gbig">${eur(s.spent)}${s.budget > 0 ? ` <em>/ ${eur(s.budget)}</em>` : ''}</div>
-    ${s.budget > 0 ? `<div class="gbar ${cls}" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(barPct)}" aria-label="Presupuesto gastado"><i style="width:${barPct}%"></i></div>
-    <div class="gstate ${cls}">${esc(state)}</div>` : '<div class="gstate">Pon un presupuesto en Perfil para ver lo que te queda</div>'}
-    <div class="gstats">
-      <div>Te quedan<b>${s.budget > 0 ? eur(s.remaining) : '-'}</b></div>
-      <div>${s.daysLeft > 0 ? 'Al día' : 'Días'}<b>${s.daysLeft > 0 ? eur(s.daily) : '0'}</b></div>
-      <div>Días<b>${s.daysLeft}</b></div>
-      <div>${data.income ? 'Libre' : 'Mes ant.'}<b>${data.income ? eur(s.free) : eur(prevSpent)}</b></div>
+  <section class="card ahero" aria-label="Resumen del mes">
+    <div class="ah-row">
+      <div class="ah-l"><div class="ah-lab">Gastado este mes <button type="button" class="ah-i" data-ghelp aria-label="Qué significa">i</button></div>
+        <div class="ah-big num">${eur(s.spent)}</div>
+        <div class="ah-of num">${s.budget > 0 ? `de ${eur(s.budget)} de presupuesto` : 'Pon un presupuesto en Perfil para ver lo que te queda'}</div></div>
+      ${s.budget > 0 ? `<svg class="ah-ring ${cls}" viewBox="0 0 92 92" role="img" aria-label="${Math.round((s.spent / s.budget) * 100)} % del presupuesto"><circle cx="46" cy="46" r="${R}" class="tr"/><circle cx="46" cy="46" r="${R}" class="pr" stroke-dasharray="${(ringP * C).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 46 46)"/><text x="46" y="52" text-anchor="middle">${Math.round((s.spent / s.budget) * 100)}%</text></svg>` : ''}
+    </div>
+    ${s.budget > 0 ? `<span class="ah-pill ${cls}">${pillIcon} ${esc(state)}</span>` : ''}
+    <div class="ah-stats">
+      <div><span>Te quedan</span><b class="num">${s.budget > 0 ? eur(s.remaining) : '-'}</b></div>
+      <div><span>Al día</span><b class="num">${s.daysLeft > 0 ? eur(s.daily) : '-'}</b></div>
+      <div><span>Días</span><b class="num">${s.daysLeft}</b></div>
+      <div><span>${data.income ? 'Libre' : 'Mes ant.'}</span><b class="num">${data.income ? eur(s.free) : eur(prevSpent)}</b></div>
     </div></section>
-  <section class="card gcats">${h2('Por categoría', 'Cada color es una categoría y su tamaño, lo que has gastado en ella. Toca «Ver detalle» para comparar con el presupuesto y ver cada gasto.')}
-    ${stack ? `<div class="stack">${stack}</div><div class="cchips">${chips}</div>` : '<p class="small mut" style="margin:0">Aún no hay gastos este mes.</p>'}
-    ${rows ? `<details class="gdetail"><summary>Ver detalle</summary>${rows}</details>` : ''}</section>
+  <section class="card acats"><div class="ahead"><h2>Categorías</h2>${rows ? `<button type="button" class="link" data-allcats aria-expanded="${homeAllCats}">${homeAllCats ? 'Ver menos' : 'Ver todas'}</button>` : ''}</div>
+    ${homeAllCats ? `<div class="gdetail open">${rows}</div>` : top || '<p class="small mut" style="margin:0">Aún no hay gastos este mes.</p>'}</section>
   ${lists.homeCard()}
-  ${recent ? `<section class="card grecent">${h2('Últimos movimientos')}${recent}<button type="button" class="link" data-sub="hist">Ver historial</button></section>` : ''}
-  ${savingsCard(s)}${goalsCard()}${bigCard()}`;
+  ${recent ? `<section class="card grecent"><div class="ahead"><h2>Últimos movimientos</h2><button type="button" class="link" data-sub="hist">Ver historial</button></div>${recent}</section>` : ''}
+  <div class="atiles">${tile('ahorro', '💰', 'Ahorro', data.income || s.extra ? eur(s.saved) : '—')}${tile('obj', '🎯', 'Objetivos', goalsN ? `${goalsN} activo${goalsN === 1 ? '' : 's'}` : 'Ninguno')}${tile('big', '📅', 'Grandes gastos', bigN ? `${bigN} este mes` : 'Ninguno')}</div>
+  ${tileBody}`;
 }
 
 function viewHist() {
@@ -883,6 +900,9 @@ document.addEventListener('click', (e) => {
   const sub = e.target.closest('[data-sub]');
   if (sub) { goTab(sub.dataset.sub); return; }
   if (e.target.closest('[data-ghelp]')) showHelp({ mode: appMode, tab: 'mes' });
+  const tl = e.target.closest('[data-tile]');
+  if (tl) { homeTile = homeTile === tl.dataset.tile ? '' : tl.dataset.tile; render(); if (homeTile) requestAnimationFrame(() => document.querySelector('.atiles')?.nextElementSibling?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })); }
+  if (e.target.closest('[data-allcats]')) { homeAllCats = !homeAllCats; render(); }
 });
 const shift = (d) => {
   if (appMode === 'shared') { shared.shift(d); render(); return; }
