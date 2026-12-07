@@ -38,7 +38,7 @@ export function initDrawer(h) {
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && isOpen()) close(); });
 
   dr.addEventListener('click', (e) => {
-    if (e.target.closest('[data-manual]')) { close(); return; }
+    if (e.target.closest('[data-manual],[data-calc]')) { close(); return; }
     const b = e.target.closest('[data-dr]');
     if (!b) return;
     const a = b.dataset.dr;

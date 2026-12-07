@@ -33,7 +33,7 @@ Si cambias archivos, sube `VERSION` en `sw.js` y `APP_VERSION` en `ui.js`.
 
 ## 5. Con Claude Code en el otro PC
 Abre la carpeta del repo y dile: "Lee README.md y CONTINUAR.md y sigue el proyecto".
-Estado actual: **v32 publicada (03/12/2026)**: manual completo dentro de la app (manual.js + manualview.js) y en PDF, copia de seguridad de todo con un boton, hojas que se cierran deslizando, grupos de 2 a 20 personas. Reglas Firestore sin cambios desde v28. Version estable anterior: tag v31-estable.
+Estado actual: **v33 (07/12/2026)**: calculadora (calc.js) en el menú lateral y botón junto al +. Antes, v32 (03/12/2026): manual completo dentro de la app (manual.js + manualview.js) y en PDF, copia de seguridad de todo con un boton, hojas que se cierran deslizando, grupos de 2 a 20 personas. Reglas Firestore sin cambios desde v28. Version estable anterior: tag v32-estable.
 Si cambia el contenido del manual, editar `manual.js` y regenerar `docs/Manual_*.pdf`.
 Explicacion completa (incluye Firebase): `docs/Explicacion_Proyecto_Gastos.docx`.
 
