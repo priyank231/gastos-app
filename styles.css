@@ -576,3 +576,31 @@ dialog.sheet.manual{height:100vh;height:100dvh;max-height:100vh;max-height:100dv
 .calc-keys button.op{color:var(--acc);background:var(--acc-soft)}
 .calc-keys button.eq{background:var(--acc);color:var(--acc-ink)}
 .calc-keys button:active{filter:brightness(.9)}
+
+/* Interés compuesto (v34). Colores validados (CVD) para claro/oscuro */
+:root{--c-apo:#007aff;--c-int:#248a3d}
+:root[data-theme=dark]{--c-apo:#0a84ff;--c-int:#28b04c}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--c-apo:#0a84ff;--c-int:#28b04c}}
+.ic-grid2{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}
+.ic-grid2 label{font-size:12px}
+.interes .seg{margin-bottom:4px}
+.ic-kpi small{display:block;color:var(--mut);font-size:13px}
+.ic-kpi b{display:block;font-size:30px;font-weight:750;letter-spacing:-.01em;font-variant-numeric:tabular-nums}
+.ic-legend{display:flex;flex-wrap:wrap;gap:6px 16px;margin:10px 0 6px;font-size:13px;color:var(--mut)}
+.ic-legend b{color:var(--ink);font-variant-numeric:tabular-nums}
+.ic-sw{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.ic-sw.ic-apo{background:var(--c-apo)}.ic-sw.ic-int{background:var(--c-int)}
+.ic-chart{width:100%;height:auto;display:block;margin-top:4px;touch-action:pan-y}
+.ic-chart .ic-apo{fill:var(--c-apo)}.ic-chart .ic-int{fill:var(--c-int)}
+.ic-chart .ic-grid{stroke:var(--line);stroke-width:1}
+.ic-chart .ic-ax{fill:var(--mut);font-size:10px}
+.ic-chart .ic-bar{cursor:pointer}
+.ic-chart .ic-bar.on rect:not([fill]){opacity:.75}
+.ic-tip{min-height:18px;margin:6px 0 0}
+.ic-h{margin:0 0 4px;font-size:15px}
+.ic-goal{margin:8px 0 0}
+.ic-table{overflow-x:auto}
+.ic-table table{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
+.ic-table th,.ic-table td{padding:6px 4px;text-align:right;border-bottom:.5px solid var(--line);white-space:nowrap}
+.ic-table th{color:var(--mut);font-weight:600;font-size:12px}
+.ic-table th:first-child,.ic-table td:first-child{text-align:left}
