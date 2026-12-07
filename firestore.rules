@@ -66,7 +66,7 @@ service cloud.firestore {
               && (d.kind == 'list' || d.kind == 'item')
               && d.name is string && d.name.size() <= 80
               && d.updated is number
-              && d.keys().hasOnly(['id', 'kind', 'name', 'emoji', 'listId', 'qty', 'section', 'note', 'done', 'by', 'created', 'updated', 'deleted']);
+              && d.keys().hasOnly(['id', 'kind', 'name', 'emoji', 'date', 'end', 'listId', 'qty', 'section', 'note', 'done', 'by', 'created', 'updated', 'deleted']);
         }
         allow get, list: if canList();
         allow delete: if false;

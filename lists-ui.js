@@ -1,6 +1,7 @@
 // Listas: estado local, sincronización y pantallas (tarjeta del inicio, pestaña Listas y detalle de una lista).
 // Espacios: 'me' (mis listas; en la nube de mi cuenta si tengo) y 'g:<grupo>' (compartidas con un grupo).
-import { newList, newItem, mergeDocs, touch, listsOf, grouped, progress, clearDone, removeList, findPending, validateStore, TEMPLATES, itemsOf } from './lists.js';
+import { newList, newItem, mergeDocs, touch, listsOf, grouped, progress, clearDone, removeList, findPending, validateStore, TEMPLATES, itemsOf,
+  fixDates, isoDay, addDays, weekStart, fromIso, onDay, dateLabel, whenOf, plan, monthGrid, shortDay } from './lists.js';
 import { pushDocs, listenDocs } from './lists-sync.js';
 import { groupLabel } from './shared.js';
 import { $, esc, toast, confirmSheet, icon, hueOf } from './ui.js';
@@ -9,6 +10,7 @@ const KEY = 'gastos.lists', PICK = 'gastos.lists.pick';
 let store = load();
 let H = { getUid: () => '', getGroups: () => [], render: () => {} };
 let filter = 'all', query = '';
+let selDay = '', calOpen = false, calMonth = null, weekAt = '';   // calendario de la pestaña Listas
 const subs = new Map();            // espacio -> función para dejar de escuchar
 const status = new Map();          // espacio -> 'ok' | 'cache' | 'error' | 'paused'
 let openKey = null;                // lista abierta: { space, id }
@@ -83,9 +85,9 @@ async function flush() {
 addEventListener('online', scheduleFlush);
 
 // ---------- acciones ----------
-function addList(k, tpl = 'super', name = '') {
+function addList(k, tpl = 'super', name = '', date = '', end = '') {
   const t = TEMPLATES[tpl] || { name: 'Lista', emoji: '📝', items: [] };
-  const l = newList(name || t.name, t.emoji, myId(k));
+  const l = newList(name || t.name, t.emoji, myId(k), Date.now(), date, end);
   const items = t.items.map((n, i) => newItem(l.id, n, myId(k), l.created + i + 1));
   space(k).docs.push(l, ...items);
   setPick(k, l.id);
@@ -133,48 +135,94 @@ const tplPills = (k = '') => `<div class="tpls">${Object.entries(TEMPLATES).map(
 
 /** Tarjeta «Mis listas» del inicio. */
 export function homeCard() {
-  const lists = allLists();
+  const pl = plan(allLists(), isoDay());
+  const lists = [...pl.upcoming, ...pl.undated, ...pl.past];
   if (!lists.length) {
     return `<section class="card lhome"><div class="lh-head"><span class="lh-ic">${icon('list')}</span><h2>Mis listas</h2></div>
       <p class="small mut" style="margin:2px 0 10px">La compra, la maleta del viaje, cosas de casa… Compártelas con tu grupo.</p>${tplPills()}</section>`;
   }
   let { k, id } = getPick();
-  let cur = lists.find((l) => l.space === k && l.id === id) || lists[0];
+  const cur = lists.find((l) => l.space === k && l.id === id) || lists[0];
   const g = grouped(docsOf(cur.space), cur.id);
   const pending = g.sections.flatMap((s) => s.items);
   const tabs = lists.map((l) => {
     const n = progress(docsOf(l.space), l.id);
-    return `<button type="button" class="ltab${l === cur ? ' on' : ''}" data-l-pick="${ref(l.space, l.id)}">${esc(l.emoji)} ${esc(l.name)}<b>${n.total - n.done}</b></button>`;
+    const w = whenOf(l, isoDay());
+    const wt = w.when === 'soon' && w.days > 1 ? shortDay(l.date) : w.text;
+    return `<button type="button" class="ltab${l === cur ? ' on' : ''}" data-l-pick="${ref(l.space, l.id)}">${esc(l.emoji)} ${esc(l.name)}${wt && w.when !== 'past' ? `<small>${esc(wt)}</small>` : ''}<b>${n.total - n.done}</b></button>`;
   }).join('');
   const rows = pending.slice(0, 5).map((i) => `<div class="li-row"><button type="button" class="cbx" data-l-toggle="${ref(cur.space, i.id)}" aria-label="Marcar ${esc(i.name)}"></button><span class="n">${esc(i.name)}</span>${i.qty > 1 ? `<span class="q">×${i.qty}</span>` : ''}${who(cur.space, i.by)}</div>`).join('');
   const more = pending.length > 5 ? `<button type="button" class="link small" data-l-open="${ref(cur.space, cur.id)}">Ver ${pending.length - 5} más</button>` : '';
   return `<section class="card lhome">
     <div class="lh-head"><span class="lh-ic">${icon('list')}</span><h2>Mis listas</h2>${people(cur.info)}<button type="button" class="link" data-l-open="${ref(cur.space, cur.id)}">Abrir</button></div>
     <div class="ltabs" role="tablist">${tabs}</div>
-    ${rows || '<p class="small mut" style="margin:8px 0 2px">Todo cogido ✓</p>'}${more}
+    ${rows || `<p class="small mut" style="margin:8px 0 2px">${g.done.length ? 'Todo cogido ✓' : 'Lista vacía: añade lo que necesitas.'}</p>`}${more}
     <form class="li-add" data-l-add="${ref(cur.space, cur.id)}"><span>+</span><input name="t" placeholder="Añadir a ${esc(cur.name)}" maxlength="80" autocomplete="off" enterkeyhint="done"></form></section>`;
 }
 
-/** Pestaña Listas. */
+/** Pestaña Listas: calendario arriba (semana o mes) y las listas por fecha. */
+const WDS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
+const MONTHS_ES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+const longDay = (s) => fromIso(s).toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' });
+function dots(lists, day) {
+  const on = lists.filter((l) => onDay(l, day));
+  return `<span class="cd-dots">${on.slice(0, 3).map((l) => `<i class="${l.space === 'me' ? '' : 'sh'}"></i>`).join('')}</span>`;
+}
+function calendar(lists, today) {
+  const sel = selDay || today;
+  if (!calMonth) { const d = fromIso(sel); calMonth = { y: d.getFullYear(), m: d.getMonth() }; }
+  const cell = (day, cls = '') => `<button type="button" class="cd${cls}${day === today ? ' today' : ''}${day === selDay ? ' sel' : ''}${lists.some((l) => onDay(l, day)) ? ' has' : ''}" data-l-day="${day}" aria-label="${esc(longDay(day))}" aria-pressed="${day === selDay}">`;
+  const pill = `<button type="button" class="cal-pill" data-l-cal aria-expanded="${calOpen}">${calOpen ? 'Semana' : MONTHS_ES[fromIso(weekAt || sel).getMonth()]} <span aria-hidden="true">${calOpen ? '▴' : '▾'}</span></button>`;
+  let body;
+  if (calOpen) {
+    const { y, m } = calMonth;
+    body = `<div class="cal-month"><div class="cm-head"><button type="button" class="arr" data-l-mon="-1" aria-label="Mes anterior">‹</button><b>${MONTHS_ES[m]} ${y}</b><button type="button" class="arr" data-l-mon="1" aria-label="Mes siguiente">›</button></div>
+      <div class="cm-grid">${['L', 'M', 'X', 'J', 'V', 'S', 'D'].map((x) => `<small>${x}</small>`).join('')}${monthGrid(y, m).filter((c, i, all) => i < 35 || all.slice(35).some((x) => x.inMonth)).map((c) => `${cell(c.day, c.inMonth ? '' : ' out')}<b>${fromIso(c.day).getDate()}</b>${dots(lists, c.day)}</button>`).join('')}</div></div>`;
+  } else {
+    const w0 = weekStart(weekAt || sel);
+    body = `<div class="cal-week"><button type="button" class="wk-arr" data-l-week="-7" aria-label="Semana anterior">‹</button>${Array.from({ length: 7 }, (_, i) => addDays(w0, i)).map((day, i) => `${cell(day)}<small>${WDS[i]}</small><b>${fromIso(day).getDate()}</b>${dots(lists, day)}</button>`).join('')}<button type="button" class="wk-arr" data-l-week="7" aria-label="Semana siguiente">›</button></div>`;
+  }
+  return { pill, body };
+}
+function lcard(l, today, q) {
+  const p = progress(docsOf(l.space), l.id);
+  const pct = p.total ? Math.round((p.done / p.total) * 100) : 0;
+  const hit = q ? itemsOf(docsOf(l.space), l.id).filter((i) => i.name.toLowerCase().includes(q)).slice(0, 3).map((i) => esc(i.name)).join(', ') : '';
+  const w = whenOf(l, today);
+  const sub = hit ? `Contiene: ${hit}` : [p.total ? `${p.total - p.done} pendiente${p.total - p.done === 1 ? '' : 's'}` : 'Vacía', l.space === 'me' ? '' : esc(l.info.label)].filter(Boolean).join(' · ');
+  const badge = l.date ? `<span class="when w-${w.when}"><b>${esc(w.when === 'soon' && w.days > 6 ? dateLabel(l) : w.text)}</b>${w.when === 'soon' && w.days <= 6 ? `<small>${esc(dateLabel(l))}</small>` : w.when === 'now' || l.end ? `<small>${esc(dateLabel(l))}</small>` : ''}</span>` : `<span class="cnt">${p.done}/${p.total}</span>`;
+  return `<button type="button" class="lcard${w.when === 'past' ? ' past' : ''}" data-l-open="${ref(l.space, l.id)}"><span class="em" style="background:hsl(${hueOf(l.name)} 70% 92%)">${esc(l.emoji)}</span>
+    <span class="tx"><b>${esc(l.name)}</b><small>${sub}</small><span class="pr"><i style="width:${pct}%"></i></span></span>
+    <span class="rt">${badge}${l.date ? '' : people(l.info)}</span></button>`;
+}
 export function view() {
+  const today = isoDay();
   const q = query.trim().toLowerCase();
   let lists = allLists();
   if (filter === 'me') lists = lists.filter((l) => l.space === 'me');
   if (filter === 'shared') lists = lists.filter((l) => l.space !== 'me');
+  const cal = calendar(lists, today);
   if (q) lists = lists.filter((l) => l.name.toLowerCase().includes(q) || itemsOf(docsOf(l.space), l.id).some((i) => i.name.toLowerCase().includes(q)));
-  const cards = lists.map((l) => {
-    const p = progress(docsOf(l.space), l.id);
-    const pct = p.total ? Math.round((p.done / p.total) * 100) : 0;
-    const hit = q ? itemsOf(docsOf(l.space), l.id).filter((i) => i.name.toLowerCase().includes(q)).slice(0, 3).map((i) => esc(i.name)).join(', ') : '';
-    return `<button type="button" class="lcard" data-l-open="${ref(l.space, l.id)}"><span class="em" style="background:hsl(${hueOf(l.name)} 70% 92%)">${esc(l.emoji)}</span>
-      <span class="tx"><b>${esc(l.name)}</b><small>${hit ? `Contiene: ${hit}` : l.space === 'me' ? 'Solo tú' : `Con ${esc(l.info.label)}`}</small><span class="pr"><i style="width:${pct}%"></i></span></span>
-      <span class="rt"><span class="cnt">${p.done}/${p.total}</span>${people(l.info)}</span></button>`;
-  }).join('');
   const seg = [['all', 'Todas'], ['me', 'Mías'], ['shared', 'Compartidas']].map(([v, l]) => `<button type="button" data-l-filter="${v}" aria-selected="${filter === v}">${l}</button>`).join('');
-  return `<div class="lv-head"><h1>Listas</h1></div>
+  const sec = (title, arr, extra = '') => (arr.length ? `<div class="lsec">${title}${extra}</div>${arr.map((l) => lcard(l, today, q)).join('')}` : '');
+  let body;
+  if (selDay) {
+    const on = lists.filter((l) => onDay(l, selDay));
+    body = `<div class="lsec">${esc(selDay === today ? `Hoy · ${longDay(selDay)}` : longDay(selDay))}<button type="button" class="link" data-l-day="">Ver todas</button></div>
+      ${on.map((l) => lcard(l, today, q)).join('') || '<p class="small mut lday-empty">Nada para este día.</p>'}
+      <button type="button" class="lday-new" data-l-new="blank" data-l-date="${selDay}">＋ Nueva lista para el ${esc(shortDay(selDay))}</button>`;
+  } else {
+    const pl = plan(lists, today);
+    body = sec('Próximas', pl.upcoming) + sec('Sin fecha', pl.undated)
+      + (pl.past.length ? `<details class="lpast"><summary class="lsec">Pasadas (${pl.past.length})</summary>${pl.past.map((l) => lcard(l, today, q)).join('')}</details>` : '');
+    if (!lists.length) body = `<div class="empty">${icon('list')}<h3>${q ? 'Nada encontrado' : 'Sin listas todavía'}</h3><p>${q ? 'Prueba con otra palabra.' : 'La compra del sábado, la maleta del viaje… Ponle fecha y la verás en el calendario.'}</p></div>`;
+  }
+  return `<div class="lv-head"><h1>Listas</h1>${cal.pill}</div>
+    ${cal.body}
+    <div class="cal-leg"><span><i></i>Mías</span><span><i class="sh"></i>Compartidas</span></div>
     <label class="lsearch">${icon('list')}<input id="lQuery" type="search" placeholder="Buscar en todas las listas" value="${esc(query)}" autocomplete="off"></label>
     <div class="seg lseg" role="tablist">${seg}</div>
-    ${cards || `<div class="empty">${icon('list')}<h3>${q ? 'Nada encontrado' : 'Sin listas todavía'}</h3><p>${q ? 'Prueba con otra palabra.' : 'Crea la primera con una plantilla.'}</p></div>`}
+    ${body}
     <div class="newl"><b>＋ Nueva lista</b><small>Empieza desde una plantilla</small>${tplPills()}</div>`;
 }
 
@@ -199,7 +247,8 @@ function drawOpen() {
   if (!l || l.deleted) { d.close(); return; }
   const info = spaceInfo(k);
   const g = grouped(docsOf(k), id), p = progress(docsOf(k), id);
-  const st = k === 'me' ? (H.getUid() ? 'En tu cuenta' : 'Solo en este móvil') : `Con ${esc(info.label)}`;
+  const w = whenOf(l, isoDay());
+  const st = (l.date ? `📅 ${esc(dateLabel(l))}${w.when !== 'past' ? ` · ${esc(w.text)}` : ''} · ` : '') + (k === 'me' ? (H.getUid() ? 'En tu cuenta' : 'Solo en este móvil') : `Con ${esc(info.label)}`);
   const sync = status.get(k) === 'ok' ? ' · <span class="okc">● Sincronizado</span>' : status.get(k) === 'error' ? ' · <span class="errc">● Sin sincronizar</span>' : '';
   const row = (i) => `<div class="it${i.done ? ' done' : ''}"><button type="button" class="cbx${i.done ? ' on' : ''}" data-l-toggle="${ref(k, i.id)}" aria-label="${i.done ? 'Desmarcar' : 'Marcar'} ${esc(i.name)}"></button>
     <span class="n">${esc(i.name)}${nameOfBy(k, i.by) ? `<small>Añadido por ${esc(nameOfBy(k, i.by))}</small>` : ''}</span>
@@ -227,6 +276,7 @@ async function listMenu() {
     const m = document.createElement('dialog');
     m.className = 'sheet lmenu';
     m.innerHTML = `<div class="grab" aria-hidden="true"></div><h2>${esc(l.emoji)} ${esc(l.name)}</h2>
+      <button type="button" class="btn wide" data-v="date">${l.date ? 'Cambiar fecha' : 'Poner fecha'}</button>
       <button type="button" class="btn wide" data-v="rename">Cambiar nombre</button>
       <button type="button" class="btn wide" data-v="clear">Vaciar lo cogido</button>
       <button type="button" class="btn danger wide" data-v="del">Borrar lista</button>
@@ -235,7 +285,10 @@ async function listMenu() {
     m.addEventListener('close', () => { res(m.returnValue); m.remove(); });
     document.body.append(m); m.showModal();
   });
-  if (pick === 'rename') {
+  if (pick === 'date') {
+    const r = await askDates(l.date, l.end, `${l.emoji} ${l.name}`);
+    if (r) { touch(l, fixDates(r.date, r.end)); changed(k, [l]); }
+  } else if (pick === 'rename') {
     const n = prompt('Nuevo nombre de la lista', l.name);
     if (n && n.trim()) { touch(l, { name: n.trim().slice(0, 80) }); changed(k, [l]); }
   } else if (pick === 'clear') clearAll(k, id);
@@ -255,27 +308,76 @@ function clearAll(k, id) {
 }
 
 /** Nueva lista: si hay grupos, pregunta con quién se comparte. */
-async function askNew(tpl, presetSpace) {
+// ---------- elegir fecha (nueva lista y «Cambiar fecha») ----------
+function nextSat(today) { const d = fromIso(today).getDay(); return addDays(today, d === 6 ? 7 : 6 - d); }
+function datesHtml(date, end, tpl) {
+  const t = isoDay(), chips = [['', 'Sin fecha'], [t, 'Hoy'], [addDays(t, 1), 'Mañana'], [nextSat(t), `Sáb ${fromIso(nextSat(t)).getDate()}`]];
+  const known = chips.some(([v]) => v === date);
+  return `<div class="ln-lab">¿Para cuándo?</div>
+    <div class="ln-chips">${chips.map(([v, lb]) => `<button type="button" class="ln-chip${v === date ? ' on' : ''}" data-d="${v}">${lb}</button>`).join('')}<button type="button" class="ln-chip${date && !known ? ' on' : ''}" data-d="pick">📅 ${date && !known ? esc(shortDay(date)) : 'Elegir…'}</button></div>
+    <div class="ln-range"${date ? '' : ' hidden'}><label>${tpl === 'viaje' ? 'Ida' : 'Día'}<input type="date" name="d" value="${esc(date)}"></label><label>${tpl === 'viaje' ? 'Vuelta' : 'Hasta (opcional)'}<input type="date" name="e" value="${esc(end)}"${date ? ` min="${esc(addDays(date, 1))}"` : ''}></label></div>`;
+}
+function wireDates(root) {
+  const d = root.querySelector('input[name=d]'), e = root.querySelector('input[name=e]'), range = root.querySelector('.ln-range');
+  const mark = () => {
+    const v = d.value;
+    let hit = false;
+    root.querySelectorAll('.ln-chip').forEach((c) => { const on = c.dataset.d !== 'pick' && c.dataset.d === v; hit ||= on; c.classList.toggle('on', on); });
+    const pk = root.querySelector('.ln-chip[data-d=pick]');
+    pk.classList.toggle('on', !!v && !hit);
+    pk.textContent = `📅 ${v && !hit ? shortDay(v) : 'Elegir…'}`;
+    range.hidden = !v;
+    e.min = v ? addDays(v, 1) : '';
+    if (e.value && v && e.value <= v) e.value = '';
+    if (!v) e.value = '';
+  };
+  root.querySelector('.ln-chips').addEventListener('click', (ev) => {
+    const c = ev.target.closest('.ln-chip');
+    if (!c) return;
+    if (c.dataset.d === 'pick') { range.hidden = false; if (!d.value) d.value = isoDay(); mark(); try { d.showPicker(); } catch { d.focus(); } return; }
+    d.value = c.dataset.d; mark();
+  });
+  d.addEventListener('change', mark);
+  return () => fixDates(d.value, e.value);
+}
+function askDates(date, end, title) {
+  return new Promise((res) => {
+    const m = document.createElement('dialog');
+    m.className = 'sheet lmenu lnew';
+    m.innerHTML = `<form method="dialog"><div class="grab" aria-hidden="true"></div><h2>${esc(title)}</h2>${datesHtml(date, end)}
+      <button class="btn primary ln-go" value="ok">Guardar</button><button type="button" class="btn ghost ln-no">Cancelar</button></form>`;
+    const read = wireDates(m);
+    m.querySelector('.ln-no').onclick = () => m.close('');
+    m.addEventListener('close', () => { res(m.returnValue === 'ok' ? read() : null); m.remove(); });
+    document.body.append(m); m.showModal(); m.querySelector('.ln-go').focus({ preventScroll: true });
+  });
+}
+
+async function askNew(tpl, presetSpace, presetDate = '') {
   const sps = spaces();
-  let k = presetSpace || 'me', name = '';
-  if (tpl === 'blank' || (sps.length > 1 && !presetSpace)) {
-    const r = await new Promise((res) => {
-      const m = document.createElement('dialog');
-      m.className = 'sheet lmenu';
-      const t = TEMPLATES[tpl] || { name: '', emoji: '📝' };
-      m.innerHTML = `<form method="dialog"><div class="grab" aria-hidden="true"></div><h2>${esc(t.emoji)} Nueva lista</h2>
-        <label>Nombre<input name="n" maxlength="80" value="${esc(t.name)}" placeholder="Ej. Cumpleaños"></label>
-        ${sps.length > 1 ? `<label>Compartir con</label><div class="pills">${sps.map((s, i) => `<label class="pill"><input type="radio" name="s" value="${esc(s.key)}"${i === 0 ? ' checked' : ''}> ${esc(s.label)}</label>`).join('')}</div>` : ''}
-        <div class="row"><button type="button" class="btn ghost" value="">Cancelar</button><button class="btn primary" value="ok">Crear</button></div></form>`;
-      m.querySelector('.btn.ghost').onclick = () => m.close('');
-      m.addEventListener('close', () => { const f = new FormData(m.querySelector('form')); res(m.returnValue === 'ok' ? { n: f.get('n'), s: f.get('s') || 'me' } : null); m.remove(); });
-      document.body.append(m); m.showModal(); m.querySelector('input[name=n]').focus();
-    });
-    if (!r) return;
-    k = r.s; name = String(r.n || '').trim();
-  }
-  const l = addList(k, tpl, name);
-  openList(k, l.id);
+  const r = await new Promise((res) => {
+    const m = document.createElement('dialog');
+    m.className = 'sheet lmenu lnew';
+    const t = TEMPLATES[tpl] || { name: '', emoji: '📝' };
+    const who = (s) => (s.group ? `${s.group.members?.length || 2} personas · se sincroniza` : 'Solo en tu cuenta');
+    const pre = presetSpace || 'me';
+    m.innerHTML = `<form method="dialog"><div class="grab" aria-hidden="true"></div><h2>${esc(t.emoji)} Nueva lista</h2>
+      <label class="ln-lab">Nombre<input name="n" maxlength="80" value="${esc(t.name)}" placeholder="Ej. Cumpleaños" enterkeyhint="done" autocomplete="off"></label>
+      ${datesHtml(presetDate, '', tpl)}
+      ${sps.length > 1 ? `<div class="ln-lab">¿Quién la ve?</div><div class="ln-opts">${sps.map((s) => `<label class="ln-opt"><input type="radio" name="s" value="${esc(s.key)}"${s.key === pre ? ' checked' : ''}><span class="ln-ic">${s.group ? '👥' : '👤'}</span><span class="ln-tx"><b>${esc(s.group ? s.label : 'Solo yo')}</b><small>${esc(who(s))}</small></span><span class="ln-dot" aria-hidden="true"></span></label>`).join('')}</div>` : ''}
+      <button class="btn primary ln-go" value="ok">Crear lista</button>
+      <button type="button" class="btn ghost ln-no" value="">Cancelar</button></form>`;
+    const read = wireDates(m);
+    m.querySelector('.ln-no').onclick = () => m.close('');
+    m.querySelector('input[name=n]').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); m.close('ok'); } });
+    m.addEventListener('close', () => { const f = new FormData(m.querySelector('form')); res(m.returnValue === 'ok' ? { n: f.get('n'), s: f.get('s') || pre, ...read() } : null); m.remove(); });
+    document.body.append(m); m.showModal();
+    if (tpl === 'blank' && sps.length < 2) m.querySelector('input[name=n]').focus(); else m.querySelector('.ln-go').focus({ preventScroll: true });
+  });
+  if (!r) return;
+  const l = addList(r.s, tpl, String(r.n || '').trim(), r.date, r.end);
+  if (r.date) { selDay = ''; calMonth = null; }
+  openList(r.s, l.id);
 }
 
 // ---------- eventos (delegados: funcionan aunque se redibuje) ----------
@@ -287,7 +389,11 @@ document.addEventListener('click', (e) => {
   if ((b = t.closest('[data-l-step]'))) { const [k, id] = parseRef(b.dataset.lStep); step(k, id, Number(b.dataset.by)); return; }
   if ((b = t.closest('[data-l-pick]'))) { const [k, id] = parseRef(b.dataset.lPick); setPick(k, id); H.render(); return; }
   if ((b = t.closest('[data-l-open]'))) { const [k, id] = parseRef(b.dataset.lOpen); setPick(k, id); openList(k, id); return; }
-  if ((b = t.closest('[data-l-new]'))) { askNew(b.dataset.lNew, b.dataset.lSpace); return; }
+  if ((b = t.closest('[data-l-new]'))) { askNew(b.dataset.lNew, b.dataset.lSpace, b.dataset.lDate || ''); return; }
+  if ((b = t.closest('[data-l-day]'))) { const v = b.dataset.lDay; selDay = v && v !== selDay ? v : ''; weekAt = ''; if (selDay) { const d = fromIso(selDay); calMonth = { y: d.getFullYear(), m: d.getMonth() }; } H.render(); return; }
+  if (t.closest('[data-l-cal]')) { calOpen = !calOpen; calMonth = weekAt ? { y: fromIso(weekAt).getFullYear(), m: fromIso(weekAt).getMonth() } : null; H.render(); return; }
+  if ((b = t.closest('[data-l-mon]'))) { const n = Number(b.dataset.lMon); const d = new Date(calMonth.y, calMonth.m + n, 1); calMonth = { y: d.getFullYear(), m: d.getMonth() }; H.render(); return; }
+  if ((b = t.closest('[data-l-week]'))) { weekAt = addDays(weekAt || selDay || isoDay(), Number(b.dataset.lWeek)); H.render(); return; }
   if ((b = t.closest('[data-l-filter]'))) { filter = b.dataset.lFilter; H.render(); return; }
   if (t.closest('[data-l-close]')) { document.querySelector('dialog.ldetail')?.close(); return; }
   if (t.closest('[data-l-menu]')) { listMenu(); return; }
@@ -314,7 +420,7 @@ document.addEventListener('input', (e) => {
 });
 
 /** Botón + en la pestaña Listas. */
-export const startNew = () => askNew('blank');
+export const startNew = () => askNew('blank', '', selDay);
 
 /** Para la copia de seguridad completa. */
 export const getStore = () => store;
