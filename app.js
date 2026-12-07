@@ -11,6 +11,7 @@ import { initSwipe } from './swipe.js';
 import { initSheetDrag } from './sheetdrag.js';
 import './manualview.js';
 import './calc.js';
+import './interes.js';
 import { initDrawer, initModeSwipe } from './drawer.js';
 import { showHelp } from './help.js';
 import { addSnap, listSnaps, getSnap, lastSnapAt } from './snaps.js';
