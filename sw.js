@@ -1,5 +1,5 @@
 // Service worker: la app funciona sin conexión. Sube VERSION al cambiar archivos para forzar la actualización.
-const VERSION = 'gastos-v37';
+const VERSION = 'gastos-v37.1';
 const CDN_CACHE = 'gastos-cdn-1';          // lector de tickets (WASM): se guarda para usarlo sin conexión
 const FILES = ['./', 'index.html', 'styles.css', 'app.js', 'core.js', 'ui.js', 'photos.js', 'shared.js', 'shared-ui.js',
   'ocr.js', 'ticket.js', 'statement.js', 'pdfread.js', 'import-ui.js', 'sync.js', 'fb.js', 'account.js', 'account-ui.js', 'cloud.js', 'swipe.js', 'drawer.js', 'help.js', 'snaps.js', 'quota.js', 'exportxl.js', 'backup.js', 'invite.js', 'sheetdrag.js', 'manual.js', 'manualview.js', 'calc.js', 'interes.js', 'lists.js', 'lists-sync.js', 'lists-ui.js', 'manifest.webmanifest', 'icon.svg', 'icon-180.png', 'icon-192.png', 'icon-512.png'];

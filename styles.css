@@ -807,3 +807,9 @@ dialog.lnew .ln-range{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,
 dialog.lnew .ln-range[hidden]{display:none}
 dialog.lnew .ln-range label{font-size:12.5px;font-weight:600;color:var(--mut);display:flex;flex-direction:column;gap:5px}
 dialog.lnew .ln-range input{font-size:15px;color:var(--ink);min-height:44px;width:100%;min-width:0;max-width:100%;padding-left:10px;padding-right:8px}
+
+/* v37.1 pegar nota */
+dialog.lnew .ln-bulk{width:100%;min-height:150px;font:inherit;font-size:16px;line-height:1.45;color:var(--ink);background:var(--soft);border:0;border-radius:14px;padding:12px 14px;resize:vertical}
+dialog.lnew .ln-go:disabled{opacity:.5}
+.paste-btn{border:0;font:inherit;font-size:13.5px;font-weight:650;color:var(--acc);background:var(--acc-soft);border-radius:999px;padding:8px 12px;min-height:38px;cursor:pointer;margin-left:8px;white-space:nowrap}
+dialog.lnew .ln-bulk:focus{outline:2px solid var(--acc);outline-offset:0}

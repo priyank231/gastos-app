@@ -95,3 +95,15 @@ test('fechas: normaliza, etiqueta y reparte', () => {
   assert.ok(onDay({ date: '2026-12-11', end: '2026-12-14' }, '2026-12-13'));
   assert.ok(!onDay({ date: '2026-12-11', end: '' }, '2026-12-12'));
 });
+
+import { parseBulk, bulkTitle } from '../lists.js';
+test('pegar nota: viñetas, casillas, comas y cantidades', () => {
+  const r = parseBulk('Compra:\n- 2 leche\n• Pan\n* huevos x6\n1. Tomates\n[x] Café\n☐ Arroz\n✅ Sal\n\n  \nAceite ✓');
+  assert.deepEqual(r.map((x) => x.text), ['2 leche', 'Pan', 'huevos x6', 'Tomates', 'Café', 'Arroz', 'Sal', 'Aceite']);
+  assert.deepEqual(r.filter((x) => x.done).map((x) => x.text), ['Café', 'Sal', 'Aceite']);
+  assert.deepEqual(parseBulk('leche, pan; huevos').map((x) => x.text), ['leche', 'pan', 'huevos']);
+  assert.deepEqual(parseBulk('   '), []);
+  assert.equal(bulkTitle('Compra:\n- leche'), 'Compra');
+  assert.equal(bulkTitle('# Viaje Roma\nDNI'), 'Viaje Roma');
+  assert.equal(bulkTitle('leche\npan'), '');
+});
