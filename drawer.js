@@ -11,7 +11,7 @@ export function initDrawer(h) {
 
   function refresh() {
     const s = h.getState();
-    $('#drHead').innerHTML = `${avatar(s.name || 'Yo', 52, true)}<div><b>${esc(s.name || 'Yo')}</b><small>${esc(s.email || 'Sin cuenta · solo en este móvil')}</small></div>`;
+    $('#drHead').innerHTML = `${avatar(s.name || 'Yo', 44, true)}<div><b>${esc(s.name || 'Yo')}</b><small>${esc(s.email || 'Sin cuenta · solo en este móvil')}</small></div>`;
     dr.querySelectorAll('[data-acct]').forEach((b) => { b.hidden = !s.hasAccount; });
     dr.querySelectorAll('[data-local]').forEach((b) => { b.hidden = !s.isLocal; });
     dr.querySelectorAll('[data-dr=ind],[data-dr=shared]').forEach((b) => {
