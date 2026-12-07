@@ -15,7 +15,7 @@ git config user.email "91554199+priyank231@users.noreply.github.com"
 
 ## 3. Comprobar que todo funciona
 ```
-npm test                      # 111 tests de logica
+npm test                      # 132 tests de logica
 python -m http.server 8099    # abre http://127.0.0.1:8099
 ```
 
@@ -28,12 +28,25 @@ git add -A && git commit -m "Descripcion"
 git push
 ```
 GitHub Pages se actualiza solo en ~1-10 min: https://priyank231.github.io/gastos-app/
-En el iPhone: Ajustes -> "Actualizar app" (o cierra y reabre la app).
+En el iPhone: Perfil -> "Actualizar app" (o cierra y reabre la app).
 Si cambias archivos, sube `VERSION` en `sw.js` y `APP_VERSION` en `ui.js`.
 
 ## 5. Con Claude Code en el otro PC
 Abre la carpeta del repo y dile: "Lee README.md y CONTINUAR.md y sigue el proyecto".
-Estado actual: **v38**: panel de Gastos «Limpio» (anillo de %, aviso de ritmo, 3 categorías con presupuesto y «Ver todas», botones Ahorro/Objetivos/Grandes gastos que despliegan su tarjeta); colores de categoría --cs1..7 validados para daltonismo. v37.3: «👥 Compartir» pasa una lista mía a un grupo con sus productos (shareList). v37.2: secciones nuevas (Documentos, Ropa, Calzado, Electrónica, Medicinas), la primera palabra decide la sección y se recalcula por nombre; colores por sección, accesos rápidos y en viajes Documentos y Ropa primero. v37.1: el campo de añadir se vacía bien; «📋 Pegar lista» y «Desde una nota» crean productos desde una nota (parseBulk). v37 (07/12/2026): calendario en Listas (semana arriba, mes desplegable, días con puntos); cada lista puede tener fecha o ida/vuelta (`date`, `end`), con «Hoy», «Faltan N días», «En curso» y «Pasadas». Las reglas añaden `date` y `end`: **volver a publicarlas**. v36.1: ventana Nueva lista con botón a todo el ancho. v36: rediseño. Barra inferior Gastos · Calculadoras · + · Listas · Perfil (Historial dentro de Gastos, Ajustes en Perfil). Inicio con tarjeta del mes, categorías compactas, «Mis listas» y últimos movimientos. Listas (lists.js, lists-sync.js, lists-ui.js): solo listas, sin convertir a gasto; mías en users/{uid}/lists y del grupo en groups/{gid}/lists. **v36 cambia firestore.rules: hay que volver a publicarlas.** Copia de v35: rama `claude/v35-estable`. v35: menú lateral compacto, ya no se corta ninguna opción. v34: calculadora de interés compuesto (interes.js) solo en el menú lateral: gráfico por año, tabla, inflación, subida anual y objetivo. v33: calculadora (calc.js) en el menú lateral y botón junto al +. Antes, v32 (03/12/2026): manual completo dentro de la app (manual.js + manualview.js) y en PDF, copia de seguridad de todo con un boton, hojas que se cierran deslizando, grupos de 2 a 20 personas. Reglas Firestore sin cambios desde v28. Version estable anterior: tag v32-estable.
+### Estado actual: **v38** (07/12/2026) · en validación unos días
+| Versión | Qué cambió |
+|---|---|
+| v38 | Panel de Gastos «Limpio»: anillo de %, aviso de ritmo, 3 categorías con presupuesto y «Ver todas», botones Ahorro / Objetivos / Grandes gastos. Colores de categoría `--cs1..7` validados para daltonismo. |
+| v37.3 | «👥 Compartir»: una lista mía pasa a un grupo con sus productos (`shareList`). |
+| v37.2 | Secciones Documentos, Ropa, Calzado, Electrónica, Medicinas; manda la primera palabra; se recalcula por nombre; colores por sección y accesos rápidos. |
+| v37.1 | El campo Añadir se vacía bien; «📋 Pegar lista» / «Desde una nota» (`parseBulk`). |
+| v37 | Calendario en Listas; listas con `date` y `end`. **Cambió firestore.rules.** |
+| v36 / 36.1 | Barra Gastos · Calculadoras · + · Listas · Perfil; listas (`lists.js`, `lists-sync.js`, `lists-ui.js`) sincronizadas en `users/{uid}/lists` y `groups/{gid}/lists`. **Cambió firestore.rules.** |
+| v35 y antes | Menú lateral compacto (v35), interés compuesto (v34), calculadora (v33), manual y copia de todo (v32). |
+
+- Volver a v35: rama `claude/v35-estable`. Las reglas actuales siguen sirviendo a v35.
+- Ayuda ⓘ por pantalla en `help.js` (incluye Listas y Calculadoras); manual en `manual.js`.
+
 Si cambia el contenido del manual, editar `manual.js` y regenerar `docs/Manual_*.pdf`.
 Explicacion completa (incluye Firebase): `docs/Explicacion_Proyecto_Gastos.docx`.
 

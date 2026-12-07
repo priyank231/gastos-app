@@ -3,17 +3,29 @@ import { esc } from './ui.js';
 
 const SCREENS = {
   'ind:mes': ['Resumen del mes', [
-    'El círculo es tu presupuesto del mes. Cada color es una categoría y su tamaño, lo que has gastado en ella. Lo que queda libre es lo que te sobra.',
-    'Toca una categoría para ver sus gastos del mes. Si su barra se pone roja, te has pasado.',
-    'Cambia de mes con las flechas de arriba. El botón + añade un gasto, un ingreso extra, una aportación o un gran gasto.',
-    'Un gran gasto (seguro, vacaciones…) se reparte en los meses que elijas: aparece en su tarjeta «Grandes gastos» y cuenta en tu presupuesto cada mes.',
+    'La tarjeta de arriba dice cuánto llevas gastado este mes y de cuánto presupuesto. El anillo marca el % gastado: azul si vas bien, naranja si vas por encima de lo previsto para hoy y rojo si te has pasado.',
+    'Te quedan: lo que falta del presupuesto. Al día: lo que puedes gastar cada día que queda. Libre: ingresos menos plan e inversión.',
+    'Categorías: las 3 con más gasto y su barra frente a su presupuesto. «Ver todas» muestra todas; toca una para ver sus gastos.',
+    'Debajo: tus listas, los últimos movimientos y 3 botones (Ahorro, Objetivos y Grandes gastos) que abren su tarjeta.',
+    'Cambia de mes con las flechas. El botón + añade un gasto, un ingreso extra, una aportación o un gran gasto.',
   ]],
   'ind:hist': ['Historial', [
     'Todos tus movimientos del mes, agrupados por día con el total gastado.',
     'Toca un movimiento para editarlo. Deslízalo a la izquierda para borrarlo (puedes deshacerlo).',
     'Con «Importar extracto» cargas el PDF de tu banco y la app clasifica cada línea.',
   ]],
-  'ind:ajustes': ['Ajustes', [
+  listas: ['Listas', [
+    'Listas para preparar cosas: la compra, la maleta de un viaje, la casa… Son solo listas: los gastos los apuntas aparte con +.',
+    'Arriba, la semana: los puntos marcan días con listas (verde, tuyas; azul, compartidas). Toca un día para ver sus listas o «Diciembre ▾» para el mes entero.',
+    'Al crear una lista eliges fecha (o ida y vuelta) y quién la ve. Cada lista dice «Hoy», «Faltan N días» o «En curso».',
+    'Dentro de una lista, los productos se ordenan solos por secciones con color. Escribe «2 leche» o «pan x3» para poner cantidades.',
+    '«📋 Pegar lista» crea todos los productos de una nota de golpe. «👥 Compartir» pasa una lista tuya a un grupo.',
+  ]],
+  calc: ['Calculadoras', [
+    'Calculadora: sumas, restas, porcentajes… Copia el resultado para tus gastos.',
+    'Interés compuesto: cuánto crece tu dinero con un pago inicial y una aportación mensual, año a año, con gráfico, inflación y objetivo.',
+  ]],
+  'ind:ajustes': ['Perfil y ajustes', [
     'Tu plan: sueldo, inversión mensual y presupuesto de cada categoría. Se guarda al escribir.',
     'Aquí también están tu cuenta, la copia de seguridad (un botón lo guarda todo), exportar a Excel y los ajustes del lector de tickets.',
     'Tus datos se sincronizan solos con la nube al cambiar algo y cada 3 minutos, y la app guarda copias automáticas en tu móvil que puedes restaurar.',
@@ -28,7 +40,7 @@ const SCREENS = {
     'Todos los gastos y pagos. Toca uno para editarlo y deslízalo a la izquierda para borrarlo.',
     'Se actualizan solos en todos los móviles. Un punto naranja en «Compartido» avisa de cambios nuevos.',
   ]],
-  'shared:ajustes': ['Ajustes del grupo', [
+  'shared:ajustes': ['Perfil y ajustes del grupo', [
     'Cambia el nombre del grupo, añade personas y envía la invitación.',
     '«Guardar copia de todo» guarda en un archivo lo individual, lo compartido y las fotos.',
     'En «Más opciones» están la sincronización, el código del grupo y la lectura de tickets.',
@@ -36,10 +48,11 @@ const SCREENS = {
 };
 
 const GENERAL = [
+  ['▭', 'Barra de abajo: Gastos (Resumen e Historial), Calculadoras, + , Listas y Perfil (tu cuenta y ajustes).'],
   ['☰', 'Menú: cambiar de modo, subir tus datos, tema claro u oscuro y cerrar sesión. También se abre deslizando desde el borde izquierdo.'],
   ['↔', 'Desliza a izquierda o derecha sobre el contenido para pasar de Individual (azul) a Compartido (verde).'],
   ['↓', 'Para cerrar una ventana que sube desde abajo, deslízala hacia abajo o pulsa «Cancelar».'],
-  ['＋', 'El botón + añade un gasto. Con «Escanear ticket» la app lee el importe, la fecha y el comercio de una foto: revísalo antes de guardar.'],
+  ['＋', 'El botón + añade un gasto (en Listas, crea una lista). Con «Escanear ticket» la app lee el importe, la fecha y el comercio de una foto: revísalo antes de guardar.'],
 ];
 const LED = [
   ['green', 'Verde: en línea y todo guardado en la nube.'],
@@ -49,7 +62,7 @@ const LED = [
 ];
 
 export function showHelp({ mode, tab, welcome = false }) {
-  const key = `${mode === 'shared' ? 'shared' : 'ind'}:${tab}`;
+  const key = tab === 'listas' || tab === 'calc' ? tab : `${mode === 'shared' ? 'shared' : 'ind'}:${tab}`;
   const [title, points] = SCREENS[key] || SCREENS['ind:mes'];
   const d = document.createElement('dialog');
   d.className = 'sheet help';

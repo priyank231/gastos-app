@@ -1,10 +1,30 @@
 # Gastos del mes
 
-PWA minimalista para registrar el **gasto real del dia a dia** frente a tu **plan mensual**. Sin servidor, sin cuentas:
-los datos viven solo en el dispositivo (localStorage) y funciona sin conexion una vez cargada.
+PWA para registrar el **gasto real del día a día** frente a tu **plan mensual**, compartir gastos en grupo y preparar **listas** (compra, viajes). Funciona sin conexión; con cuenta, los datos se sincronizan con Firebase. Versión actual: **38**.
+
+## Pantallas (v38)
+Barra de abajo: **Gastos** (Resumen e Historial; en Compartido, Saldo y Movimientos) · **Calculadoras** · **+** · **Listas** · **Perfil** (cuenta y ajustes).
+Arriba, siempre, el selector **Individual / Compartido**. Tema claro, oscuro o automático.
+
+### Panel de Gastos
+- Tarjeta del mes: gastado frente al presupuesto con **anillo de %** (azul bien, naranja por encima del ritmo, rojo superado), aviso con texto y 4 datos: *Te quedan*, *Al día*, *Días*, *Libre*.
+- **Categorías**: las 3 con más gasto y su barra frente a su presupuesto; *Ver todas* despliega todas con el detalle de cada gasto. Colores por posición de la categoría (paleta validada para daltonismo en claro y oscuro).
+- Mis listas, Últimos movimientos y 3 botones (*Ahorro*, *Objetivos*, *Grandes gastos*) que abren su tarjeta.
+
+### Listas (compra, viajes, casa)
+- Solo listas: los gastos se apuntan aparte. Cada lista y cada producto es un documento en Firestore: `users/{uid}/lists` (mías) y `groups/{gid}/lists` (del grupo); la última edición gana y borrar es una marca.
+- **Calendario**: semana arriba con puntos (mías / compartidas), mes desplegable, filtrar por día. Cada lista puede tener **fecha** o **ida y vuelta** (`date`, `end`): Próximas, Sin fecha, Pasadas; «Hoy», «Faltan N días», «En curso».
+- **Secciones automáticas con color** (la primera palabra manda: «Jersey crema» es Ropa): super y viaje (Documentos, Ropa, Calzado, Higiene, Electrónica, Medicinas…). En viajes salen primero Documentos y Ropa.
+- **Pegar una nota** (📋): un producto por línea o separados por comas; quita viñetas y casillas, [x]/✓ entra como cogido, «2 leche» / «pan x3» ponen cantidad.
+- **Compartir después**: una lista mía pasa a un grupo con todos sus productos.
+- Las listas entran en la copia de seguridad completa.
+- **Reglas de Firestore**: al cambiar `firestore.rules` hay que pegarlas en Firebase › Firestore › Reglas › Publicar (v36 y v37 las cambiaron).
+
+### Calculadoras
+Calculadora rápida y **interés compuesto** (pago inicial, aportación mensual, años, inflación, subida anual y objetivo, con gráfico y tabla).
 
 ## Importar extracto del banco (modo individual)
-Botón *Importar extracto del banco (PDF)* en Historial y en Ajustes. La app lee el PDF **en tu móvil**, clasifica cada movimiento y tú revisas y
+Botón *Importar extracto del banco (PDF)* en Historial y en Perfil. La app lee el PDF **en tu móvil**, clasifica cada movimiento y tú revisas y
 corriges antes de importar:
 | Tipo | Efecto |
 |---|---|
