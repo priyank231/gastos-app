@@ -55,6 +55,24 @@ service cloud.firestore {
         // ultima edicion gana: una copia antigua (p. ej. una copia de seguridad) no pisa lo mas nuevo
         allow update: if canUse() && valid() && request.resource.data.updated >= resource.data.updated;
       }
+
+      // ---- Listas del grupo (v36): cada lista y cada producto es un documento; borrar = marca deleted ----
+      match /lists/{lid} {
+        function gl() { return get(/databases/$(database)/documents/groups/$(gid)).data; }
+        function canList() { return legacy(gl()) || isMember(gl()); }
+        function okDoc() {
+          let d = request.resource.data;
+          return d.id == lid
+              && (d.kind == 'list' || d.kind == 'item')
+              && d.name is string && d.name.size() <= 80
+              && d.updated is number
+              && d.keys().hasOnly(['id', 'kind', 'name', 'emoji', 'listId', 'qty', 'section', 'note', 'done', 'by', 'created', 'updated', 'deleted']);
+        }
+        allow get, list: if canList();
+        allow delete: if false;
+        allow create: if canList() && okDoc();
+        allow update: if canList() && okDoc() && request.resource.data.updated >= resource.data.updated;
+      }
     }
   }
 }

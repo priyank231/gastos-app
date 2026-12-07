@@ -2,14 +2,15 @@
 // Lógica pura (sin DOM): la lectura/escritura de fotos y localStorage la hace app.js.
 import { validateBackup, defaultData } from './core.js';
 import { validateShared, validateBook } from './shared.js';
+import { validateStore } from './lists.js';
 
 export const BACKUP_APP = 'gastos-copia-completa';
 
-/** photos: { photoId: dataURL }. settings: { autoRead: boolean }. */
-export function buildBackup({ individual, shared, photos = {}, settings = {} }) {
+/** photos: { photoId: dataURL }. settings: { autoRead: boolean }. lists: almacén de listas (v36). */
+export function buildBackup({ individual, shared, photos = {}, settings = {}, lists = null }) {
   return {
     app: BACKUP_APP, version: 3, created: new Date().toISOString(),
-    individual, shared: shared && (shared.groupId || shared.groups?.length) ? shared : null, photos, settings,
+    individual, shared: shared && (shared.groupId || shared.groups?.length) ? shared : null, photos, settings, lists,
   };
 }
 
@@ -29,10 +30,10 @@ export function parseBackup(obj) {
       if (typeof v === 'string' && v.startsWith('data:image/')) photos[String(k).slice(0, 40)] = v;
     }
     return { kind: 'completa', individual, shared: shared && (shared.groupId || shared.groups?.length) ? shared : null, photos,
-      settings: { autoRead: obj.settings?.autoRead !== false } };
+      settings: { autoRead: obj.settings?.autoRead !== false }, lists: obj.lists ? validateStore(obj.lists) : null };
   }
   if (Array.isArray(obj.expenses) && Array.isArray(obj.categories)) {
-    return { kind: 'individual', individual: validateBackup(obj), shared: null, photos: {}, settings: {} };
+    return { kind: 'individual', individual: validateBackup(obj), shared: null, photos: {}, settings: {}, lists: null };
   }
   throw new Error('No es una copia de Gastos');
 }
@@ -46,6 +47,8 @@ export function describeBackup(b) {
     const groups = b.shared.groups || [b.shared];
     parts.push(`modo compartido: ${groups.length > 1 ? `${groups.length} grupos, ` : ''}${groups.flatMap((g) => g.entries).filter((e) => !e.deleted).length} movimientos`);
   }
+  const nl = b.lists ? Object.values(b.lists.spaces).flatMap((s) => s.docs).filter((x) => x.kind === 'list' && !x.deleted).length : 0;
+  if (nl) parts.push(`${nl} lista${nl === 1 ? '' : 's'}`);
   const n = Object.keys(b.photos).length;
   if (n) parts.push(`${n} fotos`);
   return parts.join(', ');

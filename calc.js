@@ -1,4 +1,4 @@
-// Calculadora rápida: se abre desde el menú lateral o desde el botón junto al «+». Sin eval().
+// Calculadora rápida: se abre desde el menú lateral o la pestaña Calculadoras. Sin eval().
 
 /** Calcula una expresión con + − × ÷ y %. Acepta coma o punto decimal. Devuelve número o null si no es válida. */
 export function calc(expr) {
@@ -107,16 +107,4 @@ if (typeof document !== 'undefined') {
     b.closest('dialog')?.close();
     openCalc();
   });
-  // El botón de calculadora va junto al «+»: se muestra y se oculta con él.
-  const sync = () => {
-    const fab = document.getElementById('fab'), cb = document.getElementById('fabCalc');
-    if (fab && cb) cb.hidden = fab.hidden;
-  };
-  const start = () => {
-    const fab = document.getElementById('fab');
-    if (!fab) return;
-    new MutationObserver(sync).observe(fab, { attributes: true, attributeFilter: ['hidden'] });
-    sync();
-  };
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 }
