@@ -170,3 +170,11 @@ test('local: ignora direccion, telefono, CIF, fecha y palabras de ticket', () =>
 test('local: una cabecera en mayusculas arriba gana a una linea suelta de abajo', () => {
   assert.equal(findPlace(['BAR EL RINCON', 'Menu del dia', 'Cafe solo', 'Gracias']), 'Bar El Rincon');
 });
+
+test('categorías nuevas del compartido: Regalos y Salud por ticket', async () => {
+  const { SHARED_CATS } = await import('../shared.js');
+  for (const c of ['Compras', 'Regalos', 'Salud']) assert.ok(SHARED_CATS.includes(c));
+  assert.equal(guessCategory('Floristeria Rosa', SHARED_CATS), 'Regalos');
+  assert.equal(guessCategory('Farmacia Centro', SHARED_CATS), 'Salud');
+  assert.equal(guessCategory('Zara Valencia', SHARED_CATS), 'Compras');
+});

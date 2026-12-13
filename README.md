@@ -114,7 +114,7 @@ Los datos antiguos (v1) se migran solos al abrir la nueva version.
 - La lectura de tickets y de PDF necesita conexión la primera vez (lector ~7 MB + visor de PDF) y es aproximada.
 - Extractos: solo Trade Republic por ahora; un PDF con texto real de Trade Republic no se ha probado (solo uno en imagen).
 - En iPhone un enlace abre Safari (la app instalada no los captura): copiar invitacion y pegarla en la app. Las fotos no se sincronizan.
-- Las categorias del modo compartido son fijas (Super, Comida fuera, Casa, Ocio, Viajes, Otros).
+- Las categorias del modo compartido son fijas (Súper, Comida fuera, Casa, Compras, Regalos, Viajes, Salud, Ocio, Otros).
 - Los datos estan atados a UN dispositivo/navegador: si borras los datos del sitio, se pierden. Haz una copia completa de vez en cuando.
 - No sincroniza entre movil y PC.
 - Los grandes pagos no son una "hucha" real con saldo: solo reparten el presupuesto mensual.

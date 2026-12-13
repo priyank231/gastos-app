@@ -177,6 +177,7 @@ const RULES = [
   { re: /farmacia|parafarmacia|optica|clinica|dentista|medic/, names: ['Salud', 'Farmacia'] },
   { re: /restaurante|cafeteria|cerveceria|taberna|pizzer|burger|mcdonald|telepizza|kebab|bocadill|\bbar\b|tapas|sushi|heladeria|panaderia|starbucks|foster|vips|glovo|just eat/, names: ['Comida fuera', 'Restaurantes', 'Ocio', 'Comida'] },
   { re: /zara|h&m|primark|decathlon|pull\s?&?\s?bear|bershka|mango|ropa|calzado|el corte ingles/, names: ['Personal', 'Ropa', 'Compras'] },
+  { re: /floristeria|jugueteria|toys|regalo/, names: ['Regalos'] },
   { re: /cine|teatro|entradas|ticketmaster|concierto|museo|parque/, names: ['Ocio'] },
   { re: /ikea|leroy|bricomart|bauhaus|brico|ferreteria|bazar/, names: ['Casa', 'Hogar'] },
   { re: /hotel|hostal|booking|airbnb|vueling|ryanair|renfe|aeropuerto|peaje|autopista/, names: ['Viajes', 'Transporte', 'Ocio'] },
