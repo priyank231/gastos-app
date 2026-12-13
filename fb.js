@@ -1,6 +1,8 @@
 // Arranque común de Firebase (carga perezosa: la app abre aunque no haya conexión).
 // La apiKey web de Firebase NO es secreta: la protección real son las reglas de Firestore (firestore.rules).
-const SDK = 'https://www.gstatic.com/firebasejs/12.12.1/';
+export const SDK = 'https://www.gstatic.com/firebasejs/12.12.1/';
+// Clave pública de Web Push (Firebase › Cloud Messaging › Certificados web push). Vacía = la clave por defecto de Firebase.
+export const VAPID_KEY = '';
 export const FIREBASE_CONFIG = {
   apiKey: 'AIzaSyCH__BgTsHWGGs0aUNXr_H-9NfDlcV4bgg',
   authDomain: 'gastos-pareja-42b1f.firebaseapp.com',

@@ -1,6 +1,9 @@
 # Gastos del mes
 
-PWA para registrar el **gasto real del día a día** frente a tu **plan mensual**, compartir gastos en grupo y preparar **listas** (compra, viajes). Funciona sin conexión; con cuenta, los datos se sincronizan con Firebase. Versión actual: **38**.
+PWA para registrar el **gasto real del día a día** frente a tu **plan mensual**, compartir gastos en grupo y preparar **listas** (compra, viajes). Funciona sin conexión; con cuenta, los datos se sincronizan con Firebase. Versión actual: **39**.
+
+## Avisos push (v39)
+Cuando otra persona añade un gasto o un pago en un grupo compartido, llega un aviso al móvil (Perfil › **Avisos** › Activar, en cada móvil). Los manda un script en el mini PC (`notifier/`, instrucciones en `notifier/LEEME.md`); si el mini PC está apagado la app funciona igual, solo sin avisos. Hay que pegar de nuevo `firestore.rules` (v39 añade `push_tokens`).
 
 ## Pantallas (v38)
 Barra de abajo: **Gastos** (Resumen e Historial; en Compartido, Saldo y Movimientos) · **Calculadoras** · **+** · **Listas** · **Perfil** (cuenta y ajustes).

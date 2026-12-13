@@ -8,3 +8,8 @@ _*.html
 !docs/Manual_Completo.pdf
 !docs/Manual_iPhone.pdf
 !docs/Manual_Android.pdf
+
+# Avisos (mini PC): la cuenta de servicio NUNCA en git
+notifier/cuenta-servicio.json
+notifier/*.log
+notifier/__pycache__/

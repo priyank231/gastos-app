@@ -1,5 +1,6 @@
 import { MONTHS, SPREADS, paymentShare, paymentWindow, mergeData, eur, round2, pad, uid, localISO, defaultData, parseAmount, parsePlan, monthSummary,
   savingsStats, goalTotals, parseMovementsCSV, applyMovements, renameCategory, deleteCategory, categoryUse, validateBackup, daysInMonth } from './core.js';
+import { pushCard, bindPushCard } from './push.js';
 import { buildBackup, parseBackup, describeBackup } from './backup.js';
 import { putPhoto, getPhoto, blobToDataURL, dataURLToBlob } from './photos.js';
 import { $, esc, dec, banner, toast, deliver, h2, icon, avatar, hueOf, confirmSheet, APP_VERSION, updateApp, autoReadOn, setAutoRead,
@@ -385,6 +386,7 @@ function viewAjustes() {
     <label class="check"><input type="checkbox" id="sIncShared" ${data.includeShared ? 'checked' : ''}> Incluir mi parte de los gastos compartidos en mis gastos</label></section>
   <section class="card set">${h2('Lectura de tickets', 'Al añadir una foto de un ticket, la app intenta leer importe, fecha y local y rellena el formulario para que lo revises. La foto se lee en tu móvil y no se envía a ningún sitio. La primera vez descarga el lector (unos 7 MB) y necesita conexión. Es una ayuda: a veces se equivoca.')}
     <label class="check"><input type="checkbox" id="sAuto" ${autoReadOn() ? 'checked' : ''}> Leer automáticamente al añadir la foto (modo compartido)</label></section>
+  ${shared.hasGroup() ? pushCard(h2) : ''}
   <section class="card set">${h2('Importar desde Excel', 'Lee la hoja "Gastos": los pagos de varias veces al año van a la media mensual; los de un solo pago anual pasan a "Grandes pagos" (repartidos según tu columna "Prorratear"); "Solo en el año" = pago de ese mes. El archivo se procesa en tu dispositivo. Importa solo archivos tuyos. Tus gastos registrados no se tocan.')}
     <input type="file" id="sXlsx" accept=".xlsx,.xlsm"></section>
   <section class="card set">${h2('Exportar a Excel por periodo', 'Elige Hoy, Semana, Mes, Año o Todo y descarga un Excel con dos hojas: <b>Movimientos</b> (fecha, tipo, categoría, concepto, importe; en lo compartido, quién pagó, local y tu parte) y <b>Resumen</b> (presupuesto frente a gasto real por categoría, ahorro e inversión). Los gastos, aportaciones e inversiones salen en negativo. También puedes bajarlo como CSV.')}
@@ -415,6 +417,7 @@ function bindAjustes() {
   $('#sFrom').addEventListener('input', (e) => { data.savingsFrom = e.target.value; save(); });
   $('#sFrom').addEventListener('change', (e) => { data.savingsFrom = e.target.value; save(); });
   $('#sAuto').onchange = (e) => setAutoRead(e.target.checked);
+  bindPushCard(toast);
   $('#sIncShared').onchange = (e) => { data.includeShared = e.target.checked; save(); };
   document.querySelectorAll('[data-cat]').forEach((el) => bindNum(el, (n) => { data.categories[Number(el.dataset.cat)].budget = n; }));
   document.querySelectorAll('[data-cname]').forEach((el) => {
