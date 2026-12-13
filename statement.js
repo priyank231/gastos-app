@@ -141,7 +141,7 @@ const RULES = [
   { re: /ticketmaster|uscustoms|esta appl|\bcine\b|teatro|concierto|museo|netflix|spotify|\bhbo\b|disney|steam|eldorado|playstation|xbox|nintendo|booking|airbnb|hotel|vueling|ryanair|iberia/, names: ['Ocio', 'Viajes'] },
   { re: /estanco|tabac/, names: ['Personal', 'Otros'] },
   { re: /fitness|gimnasio|\bgym\b|piscina|deport|decathlon|crossfit/, names: ['Personal', 'Ocio'] },
-  { re: /corte ingles|zara|primark|h&m|mango|bershka|ropa|calzado/, names: ['Personal'] },
+  { re: /corte ingles|zara|primark|h&m|mango|bershka|ropa|calzado|amazon/, names: ['Personal', 'Compras'] },
   { re: /farmacia|parafarmacia|clinica|dentista|optica|medic/, names: ['Salud'] },
   { re: /vending|teika/, names: ['Alimentación', 'Otros'] },
   { re: /bazar|ikea|leroy|brico|ferreteria/, names: ['Otros', 'Casa', 'Vivienda'] },

@@ -3,7 +3,7 @@
 
 import { round2, pad, uid } from './core.js';
 
-export const SHARED_CATS = ['Súper', 'Comida fuera', 'Casa', 'Ocio', 'Viajes', 'Otros'];
+export const SHARED_CATS = ['Súper', 'Comida fuera', 'Casa', 'Compras', 'Regalos', 'Viajes', 'Salud', 'Ocio', 'Otros'];
 export const EXPORT_APP = 'gastos-compartido';
 export const MAX_MEMBERS = 20;
 export const PAY_METHODS = ['Bizum', 'Efectivo', 'Transferencia', 'Otro'];
